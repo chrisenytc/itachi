@@ -12,9 +12,31 @@ Core principles:
 - **Identity-Aware Access**: All administrative access is tunneled natively through HashiCorp Boundary proxies, eradicating the need for bastions, VPNs, or traditional SSH keys.
 
 ## Folder Structure
-- `jobs/` - Contains state-of-the-art Nomad application configurations wrapped tightly in Envoy proxy isolation.
-- `scripts/` - Cloud-Init bootstrap logic for establishing dynamic cryptographic trust across the cluster nodes.
-- `*.tf` - Natively maps the mathematically enforced Terraform configurations establishing global state, strict AWS Transit Gateway peering, database architectures, and rigorous firewall definitions.
+
+```text
+/izanami
+├── jobs/             # Nomad Cluster Jobs (Envoy proxy isolated)
+│   ├── gateways/     # Edge API and Webhook endpoints (GraphQL, Webhooks)
+│   ├── grpc/         # Internal gRPC Microservices (Auth, Payment Rails, Wallet)
+│   └── system/       # System-level Services (Traefik, Autoscaler, Internal UI)
+├── modules/          # Reusable Terraform Modules
+│   └── network/      # Core AWS Network components (VPCs, Subnets, etc.)
+├── packer/           # Immutable Machine Image Definitions (AMIs)
+│   ├── scripts/      # OS-level Provisioning Scripts
+│   └── *.pkr.hcl     # Packer definitions for HashiStack Server/Client AMIs
+├── scripts/          # Node Bootstrap & Cloud-Init Logic
+│   ├── client-bootstrap.sh # Setup for Nomad/Consul Client agents
+│   └── server-bootstrap.sh # Setup for Nomad/Consul/Vault Server cluster
+├── *.tf              # Core IaC State & Infrastructure Declarations
+│   ├── network*.tf   # Global Networking (Transit Gateway, VPC peering)
+│   ├── security*.tf  # Strict Firewalls, Security Groups, IAM Auth
+│   ├── compute*.tf   # ASGs and EC2 deployments for multi-region HA
+│   ├── vault_*.tf    # Vault Secret Engines, Policies, and Workload Identity
+│   ├── boundary_*.tf # HashiCorp Boundary Targets, RBAC, and proxies
+│   ├── consul_*.tf   # Consul Service Mesh Intentions (Zero-Trust mTLS)
+│   └── loadbal*.tf   # External Load Balancing configurations (NLB/ALB)
+└── README.md         # Documentation
+```
 
 ## Cloudflare Routing Integration
 Traefik is explicitly configured via boundary conditions mapping the native Domain / Path parameters to internal containers:
