@@ -1,0 +1,143 @@
+name: "Izanami Production Deploy"
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  id-token: write # Required for native AWS OIDC authentication capabilities
+  contents: read
+
+env:
+  TF_VERSION: "1.9.0"
+
+jobs:
+  validate:
+    name: "Terraform Validate"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Terraform Format Check
+        run: terraform fmt -check -recursive
+
+      - name: Terraform Init (Backend Disabled)
+        # Bypasses the need for immediate backend locks or AWS credentials strictly for static evaluations
+        run: terraform init -backend=false
+
+      - name: Terraform Validate
+        run: terraform validate -no-color
+
+  security_scans:
+    name: "Security: ${{ matrix.scanner }}"
+    needs: validate
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false # Allows both matrix paths to finish execution for complete reporting even if one fails
+      matrix:
+        scanner: [tfsec, checkov]
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        
+      - name: Run tfsec
+        if: matrix.scanner == 'tfsec'
+        uses: aquasecurity/tfsec-action@v1.0.3
+        with:
+          soft_fail: false # Hard fail for Zero-Trust enforcement
+
+      - name: Run checkov
+        if: matrix.scanner == 'checkov'
+        uses: bridgecrewio/checkov-action@master
+        with:
+          directory: .
+          framework: terraform
+          quiet: true # Hide passed checks logically reducing stdout visual noise
+          soft_fail: false # Hard fail for Zero-Trust enforcement
+
+  plan:
+    name: "Terraform Plan"
+    needs: security_scans
+    runs-on: ubuntu-latest
+    # Defining environment variables globally at the Job tier resolves VS Code IDE 
+    # schema parsing bugs that confuse step-level "env:" with "environment:".
+    env:
+      TF_VAR_server_ami_id: ${{ vars.SERVER_AMI_ID }}
+      TF_VAR_client_ami_id: ${{ vars.CLIENT_AMI_ID }}
+      TF_VAR_github_oidc_client_id: ${{ vars.AWS_OIDC_CLIENT_ID }}
+      TF_VAR_github_oidc_client_secret: ${{ secrets.AWS_OIDC_CLIENT_SECRET }}
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          
+      # -------------------------------------------------------------
+      # Configure AWS Provider natively via OpenID Connect (OIDC)
+      # Industry Standard: Avoid long-lived "aws-access-key-id" secrets.
+      # -------------------------------------------------------------
+      - name: Configure AWS Credentials Fast & Securely
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+
+      - name: Terraform Init
+        run: terraform init
+
+      - name: Terraform Plan
+        id: plan
+        # Ensures that a flawless Dry-Run logic creates an isolated execution binary mapping exactly to apply
+        run: terraform plan -no-color -out=tfplan
+
+      - name: Upload TF Plan Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tfplan
+          path: tfplan
+          retention-days: 1 # Short retention cycle for security
+
+  apply:
+    name: "Terraform Apply"
+    needs: plan
+    runs-on: ubuntu-latest
+    # Exclusive condition ensuring direct deployment attempts run organically on Main
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    # Github Environments native execution gateway requiring explicit human acknowledgment before progressing
+    environment: production
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Configure AWS Credentials Fast & Securely
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+
+      - name: Download TF Plan Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: tfplan
+
+      - name: Terraform Init
+        run: terraform init
+
+      - name: Terraform Apply
+        # Applies identically matched binary from strictly isolated Dry-Run tests
+        run: terraform apply -auto-approve -input=false tfplan
