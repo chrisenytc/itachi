@@ -22,6 +22,11 @@ resource "aws_lb" "primary_ingress" {
   # Switches from L7 inspection to raw L4 TCP streaming.
   load_balancer_type = "network"
 
+  # Checkov CKV_AWS_152: Ensure that Load Balancer (Network/Gateway) has cross-zone load balancing enabled
+  enable_cross_zone_load_balancing = true
+
+  # checkov:skip=CKV2_AWS_20: NLB does not support HTTP redirects natively. Traefik handles this.
+
   # Snaps on the rigorous internet-facing security group defined previously.
   security_groups = [aws_security_group.primary_alb_sg.id]
 
@@ -150,6 +155,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "logs_primary_access_logs_tier2
   rule {
     id     = "auto-delete-old-tier2-logs"
     status = "Enabled"
+    filter {}
     expiration {
       days = 365
     }
@@ -195,6 +201,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "logs_primary_access_logs" {
   rule {
     id     = "auto-delete-old-access-logs"
     status = "Enabled"
+    filter {}
     expiration {
       days = 365
     }
@@ -244,6 +251,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "logs_primary" {
   rule {
     id     = "auto-delete-old-logs-and-abort-incomplete"
     status = "Enabled"
+    filter {}
     expiration {
       days = 365
     }
@@ -306,6 +314,7 @@ resource "aws_lb_target_group" "traefik_https" {
 # ------------------------------------------------------------------------------
 # Listeners: Raw TCP Streams
 # ------------------------------------------------------------------------------
+# checkov:skip=CKV_AWS_2: This is an NLB (Network Load Balancer) streaming raw TCP to Traefik, not an ALB.
 resource "aws_lb_listener" "tcp_80" {
   load_balancer_arn = aws_lb.primary_ingress.arn
   port              = "80"
@@ -317,6 +326,7 @@ resource "aws_lb_listener" "tcp_80" {
   }
 }
 
+# checkov:skip=CKV_AWS_2: This is an NLB (Network Load Balancer) streaming raw TCP to Traefik, not an ALB.
 resource "aws_lb_listener" "tcp_443" {
   load_balancer_arn = aws_lb.primary_ingress.arn
   port              = "443"
@@ -417,6 +427,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "logs_replica" {
   rule {
     id     = "auto-delete-old-replica-logs"
     status = "Enabled"
+    filter {}
     expiration {
       days = 365
     }

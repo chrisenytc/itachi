@@ -1,0 +1,24 @@
+# ==============================================================================
+# ENYTC INFRASTRUCTURE PRODUCTION - TERRAFORM VARIABLES
+# ==============================================================================
+# COPY THIS FILE TO `terraform.tfvars` AND FILL IN THE VALUES.
+# DO NOT COMMIT `terraform.tfvars` TO VERSION CONTROL.
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# Decoupled Immutable Infrastructure Variables
+# ------------------------------------------------------------------------------
+# The static Packer AMI IDs for the HashiStack Control Plane and Data Plane nodes.
+# Replace with the actual AMI IDs built by your Packer workflow.
+
+server_ami_id = "ami-xxxxxxxxxxxxxxxxx"
+client_ami_id = "ami-xxxxxxxxxxxxxxxxx"
+
+# ------------------------------------------------------------------------------
+# Boundary OIDC Configuration
+# ------------------------------------------------------------------------------
+# Settings for GitHub OIDC Boundary integration.
+# DO NOT commit these secrets to version control.
+
+github_oidc_client_id     = "your_github_oidc_client_id_here"
+github_oidc_client_secret = "your_github_oidc_client_secret_here"

@@ -19,6 +19,24 @@ resource "aws_kms_key" "boundary_root" {
   tags                    = { Name = "enytc-boundary-root-key" }
 }
 
+resource "aws_kms_key_policy" "boundary_root_policy" {
+  key_id = aws_kms_key.boundary_root.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "Enable IAM User Permissions"
+        Effect = "Allow"
+        Principal = {
+          AWS = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:root"
+        }
+        Action   = "kms:*"
+        Resource = "*"
+      }
+    ]
+  })
+}
+
 resource "aws_kms_alias" "boundary_root_alias" {
   name          = "alias/enytc-boundary-root"
   target_key_id = aws_kms_key.boundary_root.key_id
@@ -31,6 +49,24 @@ resource "aws_kms_key" "boundary_worker_auth" {
   tags                    = { Name = "enytc-boundary-worker-auth-key" }
 }
 
+resource "aws_kms_key_policy" "boundary_worker_auth_policy" {
+  key_id = aws_kms_key.boundary_worker_auth.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "Enable IAM User Permissions"
+        Effect = "Allow"
+        Principal = {
+          AWS = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:root"
+        }
+        Action   = "kms:*"
+        Resource = "*"
+      }
+    ]
+  })
+}
+
 resource "aws_kms_alias" "boundary_worker_auth_alias" {
   name          = "alias/enytc-boundary-worker-auth"
   target_key_id = aws_kms_key.boundary_worker_auth.key_id
@@ -41,6 +77,24 @@ resource "aws_kms_key" "boundary_recovery" {
   deletion_window_in_days = 7
   enable_key_rotation     = true
   tags                    = { Name = "enytc-boundary-recovery-key" }
+}
+
+resource "aws_kms_key_policy" "boundary_recovery_policy" {
+  key_id = aws_kms_key.boundary_recovery.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "Enable IAM User Permissions"
+        Effect = "Allow"
+        Principal = {
+          AWS = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:root"
+        }
+        Action   = "kms:*"
+        Resource = "*"
+      }
+    ]
+  })
 }
 
 resource "aws_kms_alias" "boundary_recovery_alias" {
@@ -81,6 +135,53 @@ resource "aws_iam_role_policy" "hashistack_boundary_kms" {
 # ------------------------------------------------------------------------------
 # 3. Aurora PostgreSQL Database (State Backend)
 # ------------------------------------------------------------------------------
+
+# IAM Role for RDS Enhanced Monitoring (CKV_AWS_118)
+resource "aws_iam_role" "rds_monitoring_role" {
+  name = "enytc-rds-monitoring-role"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Action = "sts:AssumeRole"
+        Effect = "Allow"
+        Principal = {
+          Service = "monitoring.rds.amazonaws.com"
+        }
+      }
+    ]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "rds_monitoring_attachment" {
+  role       = aws_iam_role.rds_monitoring_role.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonRDSEnhancedMonitoringRole"
+}
+
+# KMS Key for Primary Database Storage & Performance Insights
+resource "aws_kms_key" "db_primary" {
+  description             = "KMS key for Primary Aurora DB Storage and Performance Insights"
+  deletion_window_in_days = 7
+  enable_key_rotation     = true
+}
+
+resource "aws_kms_key_policy" "db_primary" {
+  key_id = aws_kms_key.db_primary.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "Enable IAM User Permissions"
+        Effect = "Allow"
+        Principal = {
+          AWS = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:root"
+        }
+        Action   = "kms:*"
+        Resource = "*"
+      }
+    ]
+  })
+}
 
 # Isolates the database strictly into the private subnets.
 resource "aws_db_subnet_group" "hashistack_db" {
@@ -123,13 +224,30 @@ resource "aws_rds_global_cluster" "hashistack_global_db" {
   storage_encrypted         = true
 }
 
+# Aurora Cluster Parameter Group (Primary)
+resource "aws_rds_cluster_parameter_group" "hashistack_db_pg" {
+  name        = "enytc-hashistack-aurora-pg-use1"
+  family      = "aurora-postgresql16"
+  description = "Parameter group enforcing query logging natively"
+
+  parameter {
+    name  = "log_statement"
+    value = "all"
+  }
+  parameter {
+    name  = "log_min_duration_statement"
+    value = "0"
+  }
+}
+
 # High-Availability Aurora Serverless V2 Cluster (Primary in us-east-1)
 resource "aws_rds_cluster" "hashistack_db" {
-  cluster_identifier        = "enytc-hashistack-aurora-cluster-use1"
-  global_cluster_identifier = aws_rds_global_cluster.hashistack_global_db.id
-  engine                    = "aurora-postgresql"
-  engine_version            = "16.4"
-  database_name             = "boundary" # Boundary initializes here, Waypoint will use a separate logical DB
+  cluster_identifier              = "enytc-hashistack-aurora-cluster-use1"
+  global_cluster_identifier       = aws_rds_global_cluster.hashistack_global_db.id
+  engine                          = "aurora-postgresql"
+  engine_version                  = "16.4"
+  database_name                   = "boundary" # Boundary initializes here, Waypoint will use a separate logical DB
+  db_cluster_parameter_group_name = aws_rds_cluster_parameter_group.hashistack_db_pg.name
 
   master_username = "postgres"
   master_password = random_password.hashistack_db_root.result
@@ -143,8 +261,14 @@ resource "aws_rds_cluster" "hashistack_db" {
     max_capacity = 4.0
   }
 
-  skip_final_snapshot = true # Disabling for ephemeral iteration speed
-  storage_encrypted   = true
+  skip_final_snapshot                 = true # Disabling for ephemeral iteration speed
+  storage_encrypted                   = true
+  kms_key_id                          = aws_kms_key.db_primary.arn
+  backup_retention_period             = 7
+  enabled_cloudwatch_logs_exports     = ["postgresql"]
+  copy_tags_to_snapshot               = true
+  iam_database_authentication_enabled = true
+  deletion_protection                 = true
 }
 
 # The physical writer instance bound to the cluster
@@ -153,6 +277,12 @@ resource "aws_rds_cluster_instance" "hashistack_db_instance" {
   instance_class     = "db.serverless"
   engine             = aws_rds_cluster.hashistack_db.engine
   engine_version     = aws_rds_cluster.hashistack_db.engine_version
+
+  auto_minor_version_upgrade      = true
+  monitoring_interval             = 60
+  monitoring_role_arn             = aws_iam_role.rds_monitoring_role.arn
+  performance_insights_enabled    = true
+  performance_insights_kms_key_id = aws_kms_key.db_primary.arn
 }
 
 # ------------------------------------------------------------------------------
@@ -160,6 +290,33 @@ resource "aws_rds_cluster_instance" "hashistack_db_instance" {
 # ------------------------------------------------------------------------------
 # Resolves the hyper-scale discrepancy by instantiating a physical read/write 
 # replica attached natively to the Global Cluster squarely in `aws.west`.
+
+# KMS Key for Secondary Database Storage & Performance Insights
+resource "aws_kms_key" "db_secondary" {
+  provider                = aws.west
+  description             = "KMS key for Secondary Aurora DB Storage and Performance Insights"
+  deletion_window_in_days = 7
+  enable_key_rotation     = true
+}
+
+resource "aws_kms_key_policy" "db_secondary" {
+  provider = aws.west
+  key_id   = aws_kms_key.db_secondary.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "Enable IAM User Permissions"
+        Effect = "Allow"
+        Principal = {
+          AWS = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:root"
+        }
+        Action   = "kms:*"
+        Resource = "*"
+      }
+    ]
+  })
+}
 
 # Isolates the secondary database strictly into the West Coast private subnets.
 resource "aws_db_subnet_group" "hashistack_db_secondary" {
@@ -188,15 +345,31 @@ resource "aws_security_group" "hashistack_db_sg_secondary" {
   # (Removed 0.0.0.0/0 egress entirely).
 }
 
+# Aurora Cluster Parameter Group (Secondary)
+resource "aws_rds_cluster_parameter_group" "hashistack_db_pg_secondary" {
+  provider    = aws.west
+  name        = "enytc-hashistack-aurora-pg-usw2"
+  family      = "aurora-postgresql16"
+  description = "Parameter group enforcing query logging natively in secondary region"
+
+  parameter {
+    name  = "log_statement"
+    value = "all"
+  }
+  parameter {
+    name  = "log_min_duration_statement"
+    value = "0"
+  }
+}
+
 # High-Availability Aurora Serverless V2 Cluster (Secondary in us-west-2)
 resource "aws_rds_cluster" "hashistack_db_secondary" {
-  provider                  = aws.west
-  cluster_identifier        = "enytc-hashistack-aurora-cluster-usw2"
-  global_cluster_identifier = aws_rds_global_cluster.hashistack_global_db.id
-  engine                    = "aurora-postgresql"
-  engine_version            = "16.4"
-
-  # Crucial: Secondary global clusters inherit master credentials. Do not specify database_name or credentials here.
+  provider                        = aws.west
+  cluster_identifier              = "enytc-hashistack-aurora-cluster-usw2"
+  global_cluster_identifier       = aws_rds_global_cluster.hashistack_global_db.id
+  engine                          = "aurora-postgresql"
+  engine_version                  = "16.4"
+  db_cluster_parameter_group_name = aws_rds_cluster_parameter_group.hashistack_db_pg_secondary.name
 
   db_subnet_group_name   = aws_db_subnet_group.hashistack_db_secondary.name
   vpc_security_group_ids = [aws_security_group.hashistack_db_sg_secondary.id]
@@ -207,8 +380,14 @@ resource "aws_rds_cluster" "hashistack_db_secondary" {
     max_capacity = 4.0
   }
 
-  skip_final_snapshot = true
-  storage_encrypted   = true
+  skip_final_snapshot                 = true
+  storage_encrypted                   = true
+  kms_key_id                          = aws_kms_key.db_secondary.arn
+  backup_retention_period             = 7
+  enabled_cloudwatch_logs_exports     = ["postgresql"]
+  copy_tags_to_snapshot               = true
+  iam_database_authentication_enabled = true
+  deletion_protection                 = true
 
   # We must wait for the absolute primary instance to materialize natively.
   depends_on = [aws_rds_cluster_instance.hashistack_db_instance]
@@ -221,4 +400,10 @@ resource "aws_rds_cluster_instance" "hashistack_db_instance_secondary" {
   instance_class     = "db.serverless"
   engine             = aws_rds_cluster.hashistack_db_secondary.engine
   engine_version     = aws_rds_cluster.hashistack_db_secondary.engine_version
+
+  auto_minor_version_upgrade      = true
+  monitoring_interval             = 60
+  monitoring_role_arn             = aws_iam_role.rds_monitoring_role.arn
+  performance_insights_enabled    = true
+  performance_insights_kms_key_id = aws_kms_key.db_secondary.arn
 }

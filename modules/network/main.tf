@@ -149,19 +149,8 @@ resource "aws_iam_role_policy" "vpc_flow_log_publish" {
 resource "aws_default_security_group" "default" {
   vpc_id = aws_vpc.this.id
 
-  # Explicitly defining practically unroutable ingress/egress blocks forces Terraform to strip all
-  # default permissive rules originally created by AWS while still satisfying schema validation.
-  ingress {
-    protocol  = "-1"
-    from_port = 0
-    to_port   = 0
-  }
-  egress {
-    protocol  = "-1"
-    from_port = 0
-    to_port   = 0
-  }
-
+  # By omitting ingress and egress blocks entirely, Terraform removes all default
+  # permissive rules created by AWS, fulfilling CKV2_AWS_12.
   tags = { Name = "enytc-default-sg-blackhole-${var.environment}" }
 }
 

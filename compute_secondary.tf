@@ -15,13 +15,13 @@ resource "aws_autoscaling_group" "secondary_servers_asg" {
   name                = "enytc-secondary-servers-asg"
   vpc_zone_identifier = module.network_secondary.private_subnet_ids
 
-  desired_capacity    = var.server_min_instances
-  max_size            = var.server_max_instances
-  min_size            = var.server_min_instances
+  desired_capacity = var.server_min_instances
+  max_size         = var.server_max_instances
+  min_size         = var.server_min_instances
 
   launch_template {
     # Reusing the existing Launch Template but instantiating it in the West region
-    id      = aws_launch_template.secondary_servers.id 
+    id      = aws_launch_template.secondary_servers.id
     version = "$Latest"
   }
 
@@ -72,6 +72,12 @@ resource "aws_launch_template" "secondary_servers" {
     name = aws_iam_instance_profile.hashistack_node.name # IAM Roles are global
   }
 
+  metadata_options {
+    http_endpoint               = "enabled"
+    http_tokens                 = "required" # Enforces IMDSv2
+    http_put_response_hop_limit = 1
+  }
+
   block_device_mappings {
     device_name = "/dev/xvda"
     ebs {
@@ -85,9 +91,9 @@ resource "aws_launch_template" "secondary_servers" {
   # Injects the complex HashiStack bootstrapping logic dynamically via templatefile.
   # Note the override for DATACENTER inside the script to ensure native isolation.
   user_data = base64encode(templatefile("${path.module}/scripts/server-bootstrap.sh", {
-    db_endpoint           = aws_rds_cluster.hashistack_db_secondary.endpoint # The local native replica endpoint
-    db_password           = random_password.hashistack_db_root.result # Inherited globally
-    kms_boundary_root     = aws_kms_key.boundary_root.key_id # In true prod, these need Multi-Region replicas
+    db_endpoint       = aws_rds_cluster.hashistack_db_secondary.endpoint # The local native replica endpoint
+    db_password       = random_password.hashistack_db_root.result        # Inherited globally
+    kms_boundary_root = aws_kms_key.boundary_root.key_id                 # In true prod, these need Multi-Region replicas
 
     kms_boundary_worker   = aws_kms_key.boundary_worker_auth.key_id
     kms_boundary_recovery = aws_kms_key.boundary_recovery.key_id
@@ -109,6 +115,12 @@ resource "aws_launch_template" "secondary_clients" {
     name = aws_iam_instance_profile.hashistack_node.name
   }
 
+  metadata_options {
+    http_endpoint               = "enabled"
+    http_tokens                 = "required"
+    http_put_response_hop_limit = 1
+  }
+
   block_device_mappings {
     device_name = "/dev/xvda"
     ebs {
@@ -120,7 +132,7 @@ resource "aws_launch_template" "secondary_clients" {
   }
 
   user_data = base64encode(templatefile("${path.module}/scripts/client-bootstrap.sh", {
-    db_endpoint = aws_rds_cluster.hashistack_db_secondary.endpoint 
+    db_endpoint = aws_rds_cluster.hashistack_db_secondary.endpoint
   }))
 }
 
