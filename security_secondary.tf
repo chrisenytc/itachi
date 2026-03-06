@@ -13,10 +13,10 @@
 resource "aws_security_group" "secondary_servers_sg" {
   provider = aws.west
   name     = "enytc-secondary-servers-sg"
-  
+
   # Audit trail description establishing its critical containment purpose.
   description = "Contains the West Coast HashiStack Control Plane. Restricts all traffic strictly to internal VPC and global Transit Gateway mesh."
-  
+
   # Bonds irreversibly to the secondary VPC foundation.
   vpc_id = module.network_secondary.vpc_id
 
@@ -85,9 +85,9 @@ resource "aws_security_group" "secondary_servers_sg" {
     protocol    = "tcp"
     from_port   = 443
     to_port     = 443
-    
-    # Locked locally since we employ true Zero Trust immutable principles requiring VPC endpoints.
-    cidr_blocks = [module.network_secondary.vpc_cidr_block]
+
+    # Locked locally and dynamically to transit peer via Zero Trust immutable principles.
+    cidr_blocks = [module.network_primary.vpc_cidr_block, module.network_secondary.vpc_cidr_block]
   }
 
   tags = { Name = "enytc-secondary-servers-sg" }
@@ -135,7 +135,7 @@ resource "aws_security_group" "secondary_clients_sg" {
     to_port     = 9202
     cidr_blocks = [module.network_primary.vpc_cidr_block, module.network_secondary.vpc_cidr_block]
   }
-  
+
   # Ingress: Dynamic Allocation Range (Strictly reserved for Envoy Proxies and Traefik)
   ingress {
     description = "Nomad Dynamic Allocation Range (Consul Service Mesh Envoys)"
@@ -154,8 +154,8 @@ resource "aws_security_group" "secondary_clients_sg" {
     from_port   = 443
     to_port     = 443
 
-    # No external public IP allowed per rigorous standard. Binds to West Coast NAT Gateway.
-    cidr_blocks = [module.network_secondary.vpc_cidr_block]
+    # No external public IP allowed per rigorous standard. Binds to global NAT Gateways.
+    cidr_blocks = [module.network_primary.vpc_cidr_block, module.network_secondary.vpc_cidr_block]
   }
 
   tags = { Name = "enytc-secondary-clients-sg" }

@@ -61,7 +61,8 @@ data "aws_iam_policy_document" "boundary_kms_access" {
       "kms:Encrypt",
       "kms:Decrypt",
       "kms:DescribeKey",
-      "kms:GenerateDataKey"
+      "kms:GenerateDataKey",
+      "ec2:DescribeInstances"
     ]
     resources = [
       aws_kms_key.boundary_root.arn,
@@ -102,13 +103,8 @@ resource "aws_security_group" "hashistack_db_sg" {
     security_groups = [aws_security_group.primary_servers_sg.id]
   }
 
-  egress {
-    description = "Allow all outbound from DB (for updates/NTP)"
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
+  # Zero-Trust Egress: Explicitly disabled. Databases should never initiate outbound internet connections.
+  # (Removed 0.0.0.0/0 egress entirely).
 }
 
 # Generates a highly entropic master password natively.
@@ -134,9 +130,9 @@ resource "aws_rds_cluster" "hashistack_db" {
   engine                    = "aurora-postgresql"
   engine_version            = "16.4"
   database_name             = "boundary" # Boundary initializes here, Waypoint will use a separate logical DB
-  
-  master_username    = "postgres"
-  master_password    = random_password.hashistack_db_root.result
+
+  master_username = "postgres"
+  master_password = random_password.hashistack_db_root.result
 
   db_subnet_group_name   = aws_db_subnet_group.hashistack_db.name
   vpc_security_group_ids = [aws_security_group.hashistack_db_sg.id]
@@ -188,12 +184,8 @@ resource "aws_security_group" "hashistack_db_sg_secondary" {
     security_groups = [aws_security_group.secondary_servers_sg.id]
   }
 
-  egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
+  # Zero-Trust Egress: Explicitly disabled. Databases should never initiate outbound internet connections.
+  # (Removed 0.0.0.0/0 egress entirely).
 }
 
 # High-Availability Aurora Serverless V2 Cluster (Secondary in us-west-2)
@@ -203,9 +195,9 @@ resource "aws_rds_cluster" "hashistack_db_secondary" {
   global_cluster_identifier = aws_rds_global_cluster.hashistack_global_db.id
   engine                    = "aurora-postgresql"
   engine_version            = "16.4"
-  
+
   # Crucial: Secondary global clusters inherit master credentials. Do not specify database_name or credentials here.
-  
+
   db_subnet_group_name   = aws_db_subnet_group.hashistack_db_secondary.name
   vpc_security_group_ids = [aws_security_group.hashistack_db_sg_secondary.id]
 
@@ -217,7 +209,7 @@ resource "aws_rds_cluster" "hashistack_db_secondary" {
 
   skip_final_snapshot = true
   storage_encrypted   = true
-  
+
   # We must wait for the absolute primary instance to materialize natively.
   depends_on = [aws_rds_cluster_instance.hashistack_db_instance]
 }

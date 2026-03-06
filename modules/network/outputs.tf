@@ -16,6 +16,12 @@ output "vpc_id" {
   description = "The unique identifier of the newly created VPC."
 }
 
+# Exposes the CIDR notation governing the overarching network for firewall rules.
+output "vpc_cidr_block" {
+  value       = aws_vpc.this.cidr_block
+  description = "The exact mathematical IPv4 subnetwork boundary for Zero-Trust matching."
+}
+
 # Exposes the dynamically generated IDs of the private subnets.
 output "private_subnet_ids" {
   # Uses splat syntax to gather the IDs from all private subnet instances.

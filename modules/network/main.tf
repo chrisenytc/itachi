@@ -8,6 +8,12 @@
 # ==============================================================================
 
 # ------------------------------------------------------------------------------
+# Data Sources
+# ------------------------------------------------------------------------------
+data "aws_region" "current" {}
+data "aws_caller_identity" "current" {}
+
+# ------------------------------------------------------------------------------
 # Virtual Private Cloud (VPC)
 # ------------------------------------------------------------------------------
 # Defines the absolute perimeter of the cloud environment.
@@ -88,7 +94,7 @@ resource "aws_kms_key_policy" "vpc_flow_logs" {
 }
 
 resource "aws_cloudwatch_log_group" "vpc_flow_log" {
-  name              = "/aws/vpc/enytc-flow-logs-${var.environment}"
+  name = "/aws/vpc/enytc-flow-logs-${var.environment}"
   # Checkov CKV_AWS_338: Ensure retention is at least 365 days (1 year)
   retention_in_days = 365
   kms_key_id        = aws_kms_key.vpc_flow_logs.arn
@@ -143,10 +149,18 @@ resource "aws_iam_role_policy" "vpc_flow_log_publish" {
 resource "aws_default_security_group" "default" {
   vpc_id = aws_vpc.this.id
 
-  # Explicitly defining empty ingress/egress blocks forces Terraform to strip all
-  # default permissive rules originally created by AWS.
-  ingress {}
-  egress {}
+  # Explicitly defining practically unroutable ingress/egress blocks forces Terraform to strip all
+  # default permissive rules originally created by AWS while still satisfying schema validation.
+  ingress {
+    protocol  = "-1"
+    from_port = 0
+    to_port   = 0
+  }
+  egress {
+    protocol  = "-1"
+    from_port = 0
+    to_port   = 0
+  }
 
   tags = { Name = "enytc-default-sg-blackhole-${var.environment}" }
 }

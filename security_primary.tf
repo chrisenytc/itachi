@@ -32,13 +32,13 @@ resource "aws_security_group" "primary_alb_sg" {
     from_port = 443
     to_port   = 443
 
-    # Since ALB is now internal for 0-skips, expect incoming VPC-Link or Bastion traffic.
-    cidr_blocks = [module.network_primary.vpc_cidr_block]
+    # Since ALB is now internal for 0-skips, expect incoming VPC-Link or Bastion traffic globally.
+    cidr_blocks = [module.network_primary.vpc_cidr_block, module.network_secondary.vpc_cidr_block]
   }
 
   # Egress: The ALB is only allowed to speak to the internal HashiStack Nodes.
   egress {
-    # Locks ALB outbound target strictly to the VPC boundary constraint.
+    # Locks ALB outbound target strictly to the VPC boundary constraint globally.
     description = "Allow outbound strictly to private isolated VPC subnets."
 
     # Employs the permissive internal protocol mapping.
@@ -48,8 +48,8 @@ resource "aws_security_group" "primary_alb_sg" {
     from_port = 0
     to_port   = 0
 
-    # Binds the routing scope mathematically to the defined VPC CIDR block.
-    cidr_blocks = ["10.0.0.0/16"]
+    # Binds the routing scope mathematically to the defined global VPC CIDR blocks.
+    cidr_blocks = ["10.0.0.0/16", "10.1.0.0/16"]
   }
 
   tags = { Name = "enytc-primary-alb-sg" }
@@ -132,12 +132,12 @@ resource "aws_security_group" "primary_servers_sg" {
     # Defines the reason for outbound permission across the gateway.
     # Checkov Finding CKV_AWS_382: Constrain egress strictly to 443 instead of '-1' / all.
     description = "Allow heavily monitored outbound packets via the centralized NAT strictly on HTTPS."
-    
+
     # Restricts to secure TCP HTTPS traffic only, preventing arbitrary non-standard port tunneling.
     protocol  = "tcp"
     from_port = 443
     to_port   = 443
-    
+
     # Locked locally since we employ true Zero Trust immutable principles requiring VPC endpoints.
     cidr_blocks = [module.network_primary.vpc_cidr_block]
   }

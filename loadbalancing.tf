@@ -9,6 +9,9 @@
 # ------------------------------------------------------------------------------
 # Network Load Balancer (L4)
 # ------------------------------------------------------------------------------
+
+data "aws_caller_identity" "current" {}
+
 # The ultra-fast TCP pipe that forwards all traffic directly to Traefik pods.
 resource "aws_lb" "primary_ingress" {
   name = "enytc-primary-nlb"
@@ -348,7 +351,7 @@ resource "aws_iam_role" "s3_replication_role" {
 
 # Secondary cross-region bucket to house replicates explicitly for CKV_AWS_144 natively.
 resource "aws_s3_bucket" "logs_replica" {
-  provider = aws.west
+  provider      = aws.west
   bucket_prefix = "enytc-alb-logs-replica-"
   force_destroy = true
 }
@@ -361,7 +364,7 @@ resource "aws_s3_bucket_versioning" "logs_replica" {
 
 # Checkov CKV_AWS_145: Ensure that S3 buckets are encrypted with KMS by default
 resource "aws_kms_key" "logs_replica_key" {
-  provider = aws.west
+  provider                = aws.west
   description             = "KMS key for ALB Logs Replica S3 Bucket"
   deletion_window_in_days = 7
   enable_key_rotation     = true
@@ -399,7 +402,7 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "logs_replica" {
 
 # Checkov CKV2_AWS_6: Ensure that S3 bucket has a Public Access block
 resource "aws_s3_bucket_public_access_block" "logs_replica" {
-  provider = aws.west
+  provider                = aws.west
   bucket                  = aws_s3_bucket.logs_replica.id
   block_public_acls       = true
   block_public_policy     = true
@@ -425,14 +428,14 @@ resource "aws_s3_bucket_lifecycle_configuration" "logs_replica" {
 
 # Checkov CKV2_AWS_62: Ensure S3 buckets should have event notifications enabled
 resource "aws_s3_bucket_notification" "logs_replica" {
-  provider = aws.west
+  provider    = aws.west
   bucket      = aws_s3_bucket.logs_replica.id
   eventbridge = true
 }
 
 # Checkov CKV_AWS_18: Ensure the S3 bucket has access logging enabled (logs locally to itself)
 resource "aws_s3_bucket_logging" "logs_replica" {
-  provider = aws.west
+  provider      = aws.west
   bucket        = aws_s3_bucket.logs_replica.id
   target_bucket = aws_s3_bucket.logs_replica.id
   target_prefix = "replica-access-logs/"
@@ -440,7 +443,10 @@ resource "aws_s3_bucket_logging" "logs_replica" {
 
 resource "aws_s3_bucket_replication_configuration" "logs_primary" {
   # Must have versioning enabled for replication to function according to AWS spec.
-  depends_on = [aws_s3_bucket_versioning.logs_primary]
+  depends_on = [
+    aws_s3_bucket_versioning.logs_primary,
+    aws_s3_bucket_versioning.logs_replica
+  ]
 
   role   = aws_iam_role.s3_replication_role.arn
   bucket = aws_s3_bucket.logs_primary.id
@@ -455,7 +461,10 @@ resource "aws_s3_bucket_replication_configuration" "logs_primary" {
 }
 
 resource "aws_s3_bucket_replication_configuration" "logs_primary_access_logs" {
-  depends_on = [aws_s3_bucket_versioning.logs_primary_access_logs]
+  depends_on = [
+    aws_s3_bucket_versioning.logs_primary_access_logs,
+    aws_s3_bucket_versioning.logs_replica
+  ]
 
   role   = aws_iam_role.s3_replication_role.arn
   bucket = aws_s3_bucket.logs_primary_access_logs.id
@@ -470,7 +479,10 @@ resource "aws_s3_bucket_replication_configuration" "logs_primary_access_logs" {
 }
 
 resource "aws_s3_bucket_replication_configuration" "logs_primary_access_logs_tier2" {
-  depends_on = [aws_s3_bucket_versioning.logs_primary_access_logs_tier2]
+  depends_on = [
+    aws_s3_bucket_versioning.logs_primary_access_logs_tier2,
+    aws_s3_bucket_versioning.logs_replica
+  ]
 
   role   = aws_iam_role.s3_replication_role.arn
   bucket = aws_s3_bucket.logs_primary_access_logs_tier2.id
