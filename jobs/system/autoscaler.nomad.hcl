@@ -13,7 +13,9 @@ job "nomad-autoscaler" {
       driver = "containerd"
 
       config {
-        image = "hashicorp/nomad-autoscaler:0.4.1"
+        image           = "hashicorp/nomad-autoscaler:0.4.1"
+        user            = "nonroot:nonroot"
+        readonly_rootfs = true
       }
 
       # The Autoscaler requires an explicit Nomad token and AWS IAM credentials.

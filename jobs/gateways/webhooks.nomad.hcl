@@ -38,7 +38,9 @@ job "webhooks-gateway" {
       driver = "containerd-driver"
 
       config {
-        image = "ghcr.io/enytc/amaterasu:latest"
+        image           = "ghcr.io/enytc/amaterasu:latest"
+        user            = "nonroot:nonroot"
+        readonly_rootfs = true
         ports = ["http"]
         
         auth {

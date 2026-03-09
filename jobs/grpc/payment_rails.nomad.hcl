@@ -38,7 +38,9 @@ job "grpc-payment-rails-service" {
       driver = "containerd-driver"
 
       config {
-        image = "ghcr.io/enytc/amaterasu:latest"
+        image           = "ghcr.io/enytc/amaterasu:latest"
+        user            = "nonroot:nonroot"
+        readonly_rootfs = true
         ports = ["grpc"]
         
         auth {

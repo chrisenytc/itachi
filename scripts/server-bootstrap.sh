@@ -78,7 +78,12 @@ systemctl start consul
 # ------------------------------------------------------------------------------
 # 4. Vault HA Server Setup (Secrets Management)
 # ------------------------------------------------------------------------------
-mkdir -p /opt/vault /etc/vault.d
+mkdir -p /opt/vault /etc/vault.d /opt/vault/tls
+
+# Generate internal certificates to satisfy SOC 2 Type II Encryption in Transit
+openssl req -x509 -newkey rsa:4096 -keyout /opt/vault/tls/vault-key.pem -out /opt/vault/tls/vault-cert.pem -days 365 -nodes -subj "/CN=vault.server.internal"
+chown -R vault:vault /opt/vault/tls 2>/dev/null || true
+chmod 600 /opt/vault/tls/vault-key.pem
 
 cat <<EOF > /etc/vault.d/vault.hcl
 # Employs Consul as the robust Highly Available storage backend automatically mapped.
@@ -89,15 +94,15 @@ storage "consul" {
 
 # Configures the binding for API connections.
 listener "tcp" {
-  address     = "0.0.0.0:8200"
-  # TLS is required in true production. Disabling here strictly for bootstrap script simplicity.
-  # A robust ACM mapping should overwrite this immediately post-boot.
-  tls_disable = 1
+  address       = "0.0.0.0:8200"
+  tls_disable   = 0
+  tls_cert_file = "/opt/vault/tls/vault-cert.pem"
+  tls_key_file  = "/opt/vault/tls/vault-key.pem"
 }
 
 # Provides a clean API interface directly to clients or load balancers.
-api_addr = "http://$LOCAL_IP:8200"
-cluster_addr = "http://$LOCAL_IP:8201"
+api_addr = "https://$LOCAL_IP:8200"
+cluster_addr = "https://$LOCAL_IP:8201"
 
 # Explicitly integrates Vault's native Web UI.
 ui = true
@@ -134,21 +139,30 @@ systemctl start nomad
 # ------------------------------------------------------------------------------
 # 6. Boundary HA Controller Setup (Identity-Aware Access)
 # ------------------------------------------------------------------------------
-mkdir -p /opt/boundary /etc/boundary.d
+mkdir -p /opt/boundary /etc/boundary.d /opt/boundary/tls
+
+# Generate internal certificates to satisfy SOC 2 Type II Encryption in Transit
+openssl req -x509 -newkey rsa:4096 -keyout /opt/boundary/tls/boundary-key.pem -out /opt/boundary/tls/boundary-cert.pem -days 365 -nodes -subj "/CN=boundary.server.internal"
+chown -R boundary:boundary /opt/boundary/tls 2>/dev/null || true
+chmod 600 /opt/boundary/tls/boundary-key.pem
 
 cat <<EOF > /etc/boundary.d/controller.hcl
 # Configuring the listener expecting inbound API traffic.
 listener "tcp" {
-  purpose = "api"
-  address = "0.0.0.0:9200"
-  tls_disable = true
+  purpose       = "api"
+  address       = "0.0.0.0:9200"
+  tls_disable   = false
+  tls_cert_file = "/opt/boundary/tls/boundary-cert.pem"
+  tls_key_file  = "/opt/boundary/tls/boundary-key.pem"
 }
 
 # The clustering port for Controller-to-Controller / Worker-to-Controller gossip.
 listener "tcp" {
-  purpose = "cluster"
-  address = "\$LOCAL_IP:9201"
-  tls_disable = true
+  purpose       = "cluster"
+  address       = "\$LOCAL_IP:9201"
+  tls_disable   = false
+  tls_cert_file = "/opt/boundary/tls/boundary-cert.pem"
+  tls_key_file  = "/opt/boundary/tls/boundary-key.pem"
 }
 
 # Specifies this node explicitly serves as an authoritative controller.

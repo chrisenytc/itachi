@@ -39,7 +39,9 @@ job "grpc-wallet-service" {
       driver = "containerd-driver"
 
       config {
-        image = "ghcr.io/enytc/amaterasu:latest"
+        image           = "ghcr.io/enytc/amaterasu:latest"
+        user            = "nonroot:nonroot"
+        readonly_rootfs = true
         ports = ["grpc"]
         
         # Injects the GitHub PAT directly at the daemon level purely in memory.

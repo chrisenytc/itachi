@@ -40,7 +40,9 @@ job "grpc-auth-service" {
 
       # Uses Vault to fetch the GitHub PAT to pull from the private registry
       config {
-        image = "ghcr.io/enytc/amaterasu:latest"
+        image           = "ghcr.io/enytc/amaterasu:latest"
+        user            = "nonroot:nonroot"
+        readonly_rootfs = true
         ports = ["grpc"]
         
         auth {

@@ -30,7 +30,9 @@ job "internal-ui" {
       driver = "containerd"
 
       config {
-        image = "traefik:v3.6"
+        image           = "traefik:v3.6"
+        user            = "nonroot:nonroot"
+        readonly_rootfs = true
         args = [
           "--api.dashboard=true",
           "--ping=true",

@@ -15,7 +15,7 @@ resource "aws_security_group" "primary_alb_sg" {
   name = "enytc-primary-alb-zero-trust-sg"
 
   # Auditable description mandated for all security constructs.
-  description = "Strict inbound edge firewall for the L4/L7 internet-facing Load Balancer."
+  description = "Strict inbound internal firewall for the L4 Network Load Balancer accessed via Client VPN/TGW."
 
   # Bonds irreversibly to the primary VPC foundation.
   vpc_id = module.network_primary.vpc_id

@@ -33,7 +33,9 @@ job "traefik-ingress" {
       driver = "docker" 
 
       config {
-        image = "traefik:v3.6"
+        image           = "traefik:v3.6"
+        user            = "nonroot:nonroot"
+        readonly_rootfs = true
         network_mode = "host"
         ports = ["admin", "http", "https"]
         
