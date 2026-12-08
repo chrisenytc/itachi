@@ -308,7 +308,7 @@ In the workload account, IAM → Identity providers → Add provider → OpenID 
 
 Use the console rather than pinning a thumbprint copied from a blog. GitHub has rotated that thumbprint before.
 
-Create a role, `itachi-terraform`, trusted by that provider. The workflow uses one role for plan and apply (`vars.AWS_PLAN_ROLE_ARN`). Trust only `main` of this repository. Replace `ORG/itachi` with the real GitHub path.
+Create a role, `itachi-terraform`, trusted by that provider. The workflow uses one role for plan and apply (`vars.AWS_PLAN_ROLE_ARN`). Trust only `main` of `chrisenytc/itachi`.
 
 ```json
 {
@@ -325,7 +325,7 @@ Create a role, `itachi-terraform`, trusted by that provider. The workflow uses o
           "token.actions.githubusercontent.com:aud": "sts.amazonaws.com"
         },
         "StringLike": {
-          "token.actions.githubusercontent.com:sub": "repo:ORG/itachi:ref:refs/heads/main"
+          "token.actions.githubusercontent.com:sub": "repo:chrisenytc/itachi:ref:refs/heads/main"
         }
       }
     }

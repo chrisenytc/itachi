@@ -8,7 +8,7 @@ Itachi is maintained as a reference implementation. Review is required on `main`
 | --- | --- |
 | [Christopher Enytc](https://github.com/chrisenytc) (`@chrisenytc`) | Platform, control plane, images, release docs |
 
-The repository remote is [github.com/enytc/itachi](https://github.com/enytc/itachi).
+The repository remote is [github.com/chrisenytc/itachi](https://github.com/chrisenytc/itachi).
 
 Replace the handle in [.github/CODEOWNERS](.github/CODEOWNERS) when a team owns review. A personal handle is the initial owner so pull requests have a reviewer on day one.
 
