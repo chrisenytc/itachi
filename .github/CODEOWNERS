@@ -1,0 +1,15 @@
+# CODEOWNERS
+# Review is requested for the matching path. Branch protection on main is what
+# enforces it. Replace @chrisenytc with a GitHub team when more than one
+# person owns the review.
+
+* @chrisenytc
+
+/.github/ @chrisenytc
+/control-plane/ @chrisenytc
+/modules/ @chrisenytc
+/packer/ @chrisenytc
+/scripts/ @chrisenytc
+/docs/ @chrisenytc
+/AGENTS.md @chrisenytc
+/LICENSE @chrisenytc
