@@ -1,0 +1,36 @@
+#!/bin/bash
+# Rendered by Terraform into instance user data. The values below are resource
+# identifiers (ARNs, names, flags). They are not secret material. User data is
+# readable with ec2:DescribeInstanceAttribute and is stored in the Terraform
+# state, so a password placed here is a password in the state.
+#
+# The script that actually starts Consul, Vault, Nomad, and Boundary is baked
+# into the AMI at /usr/local/sbin. Changing that behavior means building a new
+# AMI. Changing this file only retargets the node and rolls the group.
+set -euo pipefail
+umask 077
+install -d -m 0700 /etc/enytc
+cat > /etc/enytc/bootstrap.env <<'EOF'
+DATACENTER=${datacenter}
+AWS_REGION=${aws_region}
+CONSUL_JOIN_TAG=${consul_join_tag}
+BOOTSTRAP_EXPECT=${bootstrap_expect}
+NODE_CLASS=${node_class}
+CONSUL_SECRET_ARN=${consul_secret_arn}
+REGISTRY_SECRET_ARN=${registry_secret_arn}
+RDS_SECRET_ARN=${rds_secret_arn}
+VAULT_SEAL_KEY_ARN=${vault_seal_key_arn}
+BOUNDARY_ROOT_KEY_ARN=${boundary_root_key_arn}
+BOUNDARY_WORKER_KEY_ARN=${boundary_worker_key_arn}
+BOUNDARY_RECOVERY_KEY_ARN=${boundary_recovery_key_arn}
+RAFT_BUCKET=${raft_bucket}
+RAFT_PREFIX=${raft_prefix}
+RAFT_KMS_KEY_ARN=${raft_kms_key_arn}
+BOUNDARY_CLUSTER_ADDR=${boundary_cluster_addr}
+BOUNDARY_API_HOSTNAME=${boundary_api_hostname}
+ENABLE_BOUNDARY=${enable_boundary}
+ENABLE_BOUNDARY_WORKER=${enable_boundary_worker}
+NOMAD_OIDC_ISSUER=${nomad_oidc_issuer}
+EOF
+chmod 0600 /etc/enytc/bootstrap.env
+exec /usr/local/sbin/${entrypoint}

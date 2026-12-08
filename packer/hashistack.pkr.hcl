@@ -23,6 +23,11 @@ variable "aws_region" {
   default = "us-east-1"
 }
 
+variable "ssh_cidr" {
+  type        = string
+  description = "CIDR allowed to SSH into the temporary build instance. Required. There is no 0.0.0.0/0 default."
+}
+
 variable "ami_prefix" {
   type    = string
   default = "enytc-hashistack"
@@ -33,9 +38,16 @@ variable "ami_prefix" {
 # ------------------------------------------------------------------------------
 
 source "amazon-ebs" "server" {
-  ami_name      = "${var.ami_prefix}-server-{{timestamp}}"
-  instance_type = "t4g.small" # Matches Terraform Control Plane expectations
-  region        = var.aws_region
+  ami_name                                  = "${var.ami_prefix}-server-{{timestamp}}"
+  instance_type                             = "m7g.large"
+  region                                    = var.aws_region
+  encrypt_boot                              = true
+  imds_support                              = "v2.0"
+  temporary_security_group_source_cidrs     = [var.ssh_cidr]
+  metadata_options {
+    http_tokens                 = "required"
+    http_put_response_hop_limit = 1
+  }
 
   # Source the latest vetted Amazon Linux 2023 ARM64 image dynamically.
   source_ami_filter {
@@ -53,14 +65,21 @@ source "amazon-ebs" "server" {
   tags = {
     Name    = "${var.ami_prefix}-server"
     Purpose = "Control-Plane"
-    OS      = "Ubuntu-24.04-ARM64"
+    OS      = "AmazonLinux-2023-ARM64"
   }
 }
 
 source "amazon-ebs" "client" {
-  ami_name      = "${var.ami_prefix}-client-{{timestamp}}"
-  instance_type = "t4g.large" # Matches Terraform Data Plane expectations
-  region        = var.aws_region
+  ami_name                                  = "${var.ami_prefix}-client-{{timestamp}}"
+  instance_type                             = "m7g.large"
+  region                                    = var.aws_region
+  encrypt_boot                              = true
+  imds_support                              = "v2.0"
+  temporary_security_group_source_cidrs     = [var.ssh_cidr]
+  metadata_options {
+    http_tokens                 = "required"
+    http_put_response_hop_limit = 1
+  }
 
   source_ami_filter {
     filters = {
@@ -77,7 +96,7 @@ source "amazon-ebs" "client" {
   tags = {
     Name    = "${var.ami_prefix}-client"
     Purpose = "Data-Plane"
-    OS      = "Ubuntu-24.04-ARM64"
+    OS      = "AmazonLinux-2023-ARM64"
   }
 }
 
@@ -99,10 +118,38 @@ build {
     script = "./scripts/setup-server.sh"
   }
 
+  provisioner "file" {
+    only        = ["amazon-ebs.server"]
+    source      = "${path.root}/../scripts/server-bootstrap.sh"
+    destination = "/tmp/server-bootstrap.sh"
+  }
+
+  provisioner "shell" {
+    only = ["amazon-ebs.server"]
+    inline = [
+      "sudo mv /tmp/server-bootstrap.sh /usr/local/sbin/server-bootstrap.sh",
+      "sudo chmod 0755 /usr/local/sbin/server-bootstrap.sh",
+    ]
+  }
+
   # 2. Execute Client Provisioning (Data Plane)
   provisioner "shell" {
     only   = ["amazon-ebs.client"]
     script = "./scripts/setup-client.sh"
+  }
+
+  provisioner "file" {
+    only        = ["amazon-ebs.client"]
+    source      = "${path.root}/../scripts/client-bootstrap.sh"
+    destination = "/tmp/client-bootstrap.sh"
+  }
+
+  provisioner "shell" {
+    only = ["amazon-ebs.client"]
+    inline = [
+      "sudo mv /tmp/client-bootstrap.sh /usr/local/sbin/client-bootstrap.sh",
+      "sudo chmod 0755 /usr/local/sbin/client-bootstrap.sh",
+    ]
   }
 
   # 3. OS/AMI Cleanup across both platforms

@@ -1,0 +1,15 @@
+# Copy to backend.hcl and pass it at init:
+#   terraform init -backend-config=backend.hcl
+#
+# The bucket is created by hand, once, before the first init. Versioning on,
+# public access blocked, encrypted with a customer-managed key. Terraform
+# cannot create the bucket it stores its own state in. use_lockfile in
+# versions.tf replaces a DynamoDB lock table; do not add one beside it.
+#
+# The control-plane stack uses the same bucket and a different state key,
+# which is already set in control-plane/versions.tf. One backend.hcl serves
+# both directories.
+
+bucket     = "REPLACE_WITH_THE_STATE_BUCKET"
+region     = "us-east-1"
+kms_key_id = "REPLACE_WITH_THE_STATE_KEY_ARN"

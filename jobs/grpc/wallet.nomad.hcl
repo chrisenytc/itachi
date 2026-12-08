@@ -7,8 +7,13 @@
 
 job "grpc-wallet-service" {
   region      = "global"
-  datacenter  = "enytc-dc1"
+  datacenters = ["enytc-dc1", "enytc-dc2"]
   type        = "service"
+
+  constraint {
+    attribute = "${node.class}"
+    value     = "app"
+  }
 
   group "grpc" {
     count = 3
@@ -21,8 +26,8 @@ job "grpc-wallet-service" {
 
     # Cryptographically asserts native Vault token identity exclusively to this job
     vault {
-      policies = ["amaterasu-base-policy", "amaterasu-grpc-wallet-policy"]
-      role     = "wallet_role"
+      policies = ["izanami-grpc-wallet"]
+      role     = "grpc-wallet-service"
     }
 
     # Instructs the monolithic image to boot exclusively as the 'wallet' service
@@ -43,22 +48,11 @@ job "grpc-wallet-service" {
         user            = "nonroot:nonroot"
         readonly_rootfs = true
         ports = ["grpc"]
-        
-        # Injects the GitHub PAT directly at the daemon level purely in memory.
-        auth {
-          username = "enytc-deployer"
-          password = "${REGISTRY_TOKEN}"
-        }
       }
 
       template {
         data = <<EOF
-{{ with secret "secret/data/amaterasu/shared" }}
-REGISTRY_TOKEN="{{ .Data.data.github_pat }}"
-TELEMETRY_API_KEY="{{ .Data.data.telemetry_api_key }}"
-{{ end }}
-
-{{ with secret "secret/data/amaterasu/grpc/wallet" }}
+{{ with secret "secret/data/izanami/grpc/wallet" }}
 MAGIC_WALLET_ACCESS_KEY="{{ .Data.data.access_key }}"
 MAGIC_WALLET_RECOVERY_KEY="{{ .Data.data.recovery_key }}"
 {{ end }}

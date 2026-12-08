@@ -1,48 +1,72 @@
-# ==============================================================================
-# AMATERASU MODULE: SECURE NETWORK - VARIABLES
-# ==============================================================================
-# Declares the inputs required to instantiate the reusable network module.
-# ==============================================================================
+# =============================================================================
+# Network module — inputs
+# =============================================================================
+# The module builds one Region: a /16 VPC, three public subnets, three private
+# subnets, one NAT gateway per Availability Zone, stateless NACLs that actually
+# allow return traffic, gateway and interface endpoints, and flow logs.
+#
+# Three Availability Zones are required. A Raft quorum of three nodes placed
+# in two zones puts the majority in one zone, so one zone failure takes the
+# control plane down. Do not drop back to two zones to save a NAT gateway.
+#
+# Subnets are keyed by AZ name (for_each), not by count. Inserting an AZ with
+# count renumbers every subnet and forces replacement. for_each does not.
+#
+# peer_cidr is the other Region's VPC. It is a static string, not a module
+# output, so the two network modules do not depend on each other. The Transit
+# Gateway routes are added by the root module.
 
-# ------------------------------------------------------------------------------
-# VPC Configuration Variables
-# ------------------------------------------------------------------------------
-# Defines the specific environment label for tagging, usually "production".
-variable "environment" {
-  # Forces callers to provide a clear string identifier.
-  type = string
-  # Explains the variable purpose for maintainers.
-  description = "The deployment environment name (e.g. production, staging)."
+variable "name" {
+  type        = string
+  description = "Short Region label used in names. Example: use1."
 }
 
-# Defines the foundational CIDR block for the regional VPC isolation.
 variable "vpc_cidr" {
-  # Strict type validation ensuring network planning sanity.
-  type = string
-  # Explains what the CIDR defines.
-  description = "The primary IPv4 CIDR block allocated to this VPC."
+  type        = string
+  description = "VPC IPv4 CIDR. Changing this replaces the VPC and everything in it."
 }
 
-# Array of availability zones to spread resources for High Availability.
 variable "azs" {
-  # Expects a list of zone strings (e.g. ["us-east-1a", "us-east-1b"]).
-  type = list(string)
-  # Documents the multi-AZ requirement.
-  description = "A list of exactly two Availability Zones for HA placement."
+  type        = list(string)
+  description = "Exactly three Availability Zone names, in the same order as the subnet lists."
+
+  validation {
+    condition     = length(var.azs) == 3
+    error_message = "Provide exactly three Availability Zones so a three-node Raft group can place one voter in each."
+  }
 }
 
-# Array of CIDR blocks for subnets directly accessible via Internet Gateway.
 variable "public_subnets" {
-  # Type list of strings ensuring proper IPv4 notation.
-  type = list(string)
-  # Documents what these subnets are used for (NAT, ALBs).
-  description = "List of public subnet CIDR blocks, one per AZ."
+  type        = list(string)
+  description = "Three public subnet CIDRs, one per AZ. These hold NAT gateways and load balancers only."
+
+  validation {
+    condition     = length(var.public_subnets) == 3
+    error_message = "Provide one public CIDR per Availability Zone."
+  }
 }
 
-# Array of CIDR blocks for subnets utterly isolated from inbound internet access.
 variable "private_subnets" {
-  # Expects valid IPv4 subnet blocks.
-  type = list(string)
-  # Documents their strict security boundary.
-  description = "List of private subnet CIDR blocks for secure HashiStack hosts."
+  type        = list(string)
+  description = "Three private subnet CIDRs, one per AZ. Instances and databases go here and do not receive public IPs."
+
+  validation {
+    condition     = length(var.private_subnets) == 3
+    error_message = "Provide one private CIDR per Availability Zone."
+  }
+}
+
+variable "peer_cidr" {
+  type        = string
+  description = "The other Region's VPC CIDR. Used only for NACL rules. Routing is attached by the root module."
+}
+
+variable "flow_log_bucket_arn" {
+  type        = string
+  description = "S3 bucket ARN for long-term VPC Flow Logs. The bucket policy must already allow delivery.logs.amazonaws.com."
+}
+
+variable "flow_log_kms_key_arn" {
+  type        = string
+  description = "CMK for the short-term CloudWatch copy of the flow logs. The key policy must allow logs in this Region."
 }

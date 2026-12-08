@@ -1,135 +1,227 @@
 #!/bin/bash
-# ==============================================================================
-# AMATERASU INFRASTRUCTURE PRODUCTION - HASHISTACK CLIENT BOOTSTRAP
-# ==============================================================================
-# Cloud-Init script for the Data Plane nodes (5x t4g.large). Installs and
-# registers the agents tightly to the discovered server control plane securely.
-# ==============================================================================
-set -e
+# =============================================================================
+# Client bootstrap
+# =============================================================================
+# Application and payment nodes share this script. NODE_CLASS selects the
+# Nomad node class, and ENABLE_BOUNDARY_WORKER selects the ingress worker.
+# Payment nodes set that flag to false and their instance role cannot decrypt
+# the worker-auth key, so a tampered user-data flag still cannot register
+# them as workers.
+#
+# Consul clients do not get the CA private key. auto_encrypt asks a server
+# for a leaf certificate. The gossip key is still required; that is a Consul
+# property, not something this script can remove.
+#
+# Image pull credentials are written into containerd here, from Secrets
+# Manager. They are not placed in the Nomad job. A job spec is readable by
+# anyone who can read Nomad, and the previous jobs interpolated a variable
+# that Nomad never expands inside the driver block.
 
-# ------------------------------------------------------------------------------
-# 1. System Identity Retrieval
-# ------------------------------------------------------------------------------
-# Binaries (Nomad, Consul, Containerd) are already baked via Packer.
+set -euo pipefail
+umask 077
 
-# IMDSv2 retrieval to secure local IP bindings robustly.
-TOKEN=$(curl -X PUT "http://169.254.169.254/latest/api/token" -H "X-aws-ec2-metadata-token-ttl-seconds: 21600")
-LOCAL_IP=$(curl -H "X-aws-ec2-metadata-token: $TOKEN" -s http://169.254.169.254/latest/meta-data/local-ipv4)
+if [[ "$(id -u)" -ne 0 ]]; then
+  echo "client-bootstrap must run as root" >&2
+  exit 1
+fi
 
-# ------------------------------------------------------------------------------
-# Consul Client Configuration (Service Discovery Edge)
-# ------------------------------------------------------------------------------
-mkdir -p /opt/consul /etc/consul.d
+# shellcheck disable=SC1091
+source /etc/enytc/bootstrap.env
 
-cat <<EOF > /etc/consul.d/consul.hcl
-datacenter = "enytc-dc1"
-data_dir = "/opt/consul"
+getent group enytc-tls >/dev/null || groupadd --system enytc-tls
+for account in consul nomad boundary; do
+  if id "$account" >/dev/null 2>&1; then
+    usermod -aG enytc-tls "$account"
+  fi
+done
 
-# Crucially tells Consul this is a passive worker matching service DNS, not a leader.
-server = false
-bind_addr = "$LOCAL_IP"
+IMDS_TOKEN="$(curl -fsS -X PUT "http://169.254.169.254/latest/api/token" \
+  -H "X-aws-ec2-metadata-token-ttl-seconds: 300")"
+LOCAL_IP="$(curl -fsS -H "X-aws-ec2-metadata-token: ${IMDS_TOKEN}" \
+  http://169.254.169.254/latest/meta-data/local-ipv4)"
 
-# Employs the identical EC2 tag lookup to auto-locate the control plane leaders.
-retry_join = ["provider=aws tag_key=Name tag_value=enytc-primary-server-node"]
+SECRET_JSON="$(aws secretsmanager get-secret-value \
+  --region "$AWS_REGION" \
+  --secret-id "$CONSUL_SECRET_ARN" \
+  --query SecretString \
+  --output text)"
 
-# ------------------------------------------------------------------------------
-# Zero-Trust Internal Cryptography (mTLS Auto-Encrypt)
-# ------------------------------------------------------------------------------
+install -d -m 0750 -o root -g enytc-tls /opt/consul/tls /etc/consul.d /etc/nomad.d /etc/boundary.d
+install -d -m 0700 -o consul -g consul /opt/consul
+install -d -m 0700 -o nomad -g nomad /opt/nomad/data
+
+jq -r '.ca_cert' <<<"$SECRET_JSON" >/opt/consul/tls/ca.pem
+GOSSIP="$(jq -r '.gossip' <<<"$SECRET_JSON")"
+unset SECRET_JSON
+chown root:enytc-tls /opt/consul/tls/ca.pem
+chmod 0640 /opt/consul/tls/ca.pem
+
+cat >/etc/consul.d/consul.hcl <<EOF
+datacenter = "${DATACENTER}"
+data_dir   = "/opt/consul"
+encrypt    = "${GOSSIP}"
+server     = false
+retry_join = ["provider=aws region=${AWS_REGION} tag_key=ConsulAutoJoin tag_value=${CONSUL_JOIN_TAG}"]
+bind_addr  = "${LOCAL_IP}"
+client_addr = "127.0.0.1"
+ports {
+  http  = -1
+  https = 8501
+}
 tls {
   defaults {
-    # Clients pull their identity directly from the Server's dynamically generated CA.
-    verify_incoming = true
-    verify_outgoing = true
-  }
-  internal_rpc {
+    verify_outgoing        = true
     verify_server_hostname = true
+    ca_file = "/opt/consul/tls/ca.pem"
   }
 }
 auto_encrypt {
-  # Mandates the client pulls its cryptographic token mechanically.
   tls = true
 }
+acl {
+  enabled = false
+}
 EOF
+chown root:consul /etc/consul.d/consul.hcl
+chmod 0640 /etc/consul.d/consul.hcl
 
-systemctl enable consul
-systemctl start consul
+# Clients do not mint a certificate. Consul auto-encrypt writes a leaf after
+# the agent starts; the copy loop at the bottom publishes it at the paths
+# this file names. Nomad is started only after that copy.
+cat >/etc/nomad.d/nomad.hcl <<EOF
+datacenter = "${DATACENTER}"
+data_dir   = "/opt/nomad/data"
+bind_addr  = "${LOCAL_IP}"
+name       = "nomad-${LOCAL_IP}"
 
-# ------------------------------------------------------------------------------
-# Nomad Client Configuration (Execution Context)
-# ------------------------------------------------------------------------------
-mkdir -p /opt/nomad /etc/nomad.d
+advertise {
+  http = "${LOCAL_IP}"
+  rpc  = "${LOCAL_IP}"
+  serf = "${LOCAL_IP}"
+}
 
-cat <<EOF > /etc/nomad.d/nomad.hcl
-datacenter = "enytc-dc1"
-data_dir  = "/opt/nomad"
-plugin_dir = "/opt/nomad/data/plugins"
+server { enabled = false }
 
-# Denotes exactly that this node exists purposely to execute jobs safely.
 client {
-  enabled = true
-}
-
-# Hooks into the local Consul client so it knows where to register workloads natively.
-consul {
-  address = "127.0.0.1:8500"
-}
-
-# Configures the native Containerd execution driver (replacing heavy Docker Engine).
-plugin "nomad-driver-containerd" {
-  config {
-    enabled = true
-    containerd_runtime = "io.containerd.runc.v2"
-    stats_collection_interval = 15
+  enabled    = true
+  node_class = "${NODE_CLASS}"
+  meta { node_class = "${NODE_CLASS}" }
+  server_join {
+    retry_join = ["provider=aws region=${AWS_REGION} tag_key=Role tag_value=server"]
+  }
+  host_volume "consul-ca" {
+    path      = "/opt/consul/tls"
+    read_only = true
   }
 }
-EOF
 
-systemctl enable nomad
-systemctl start nomad
+acl { enabled = false }
 
-# ------------------------------------------------------------------------------
-# Boundary HA Worker Setup (Zero-Trust Edge Proxy)
-# ------------------------------------------------------------------------------
-mkdir -p /opt/boundary /etc/boundary.d
-chown boundary:boundary /opt/boundary || true
-
-cat <<EOF > /etc/boundary.d/worker.hcl
-# This configures the node as a data-plane ingress/egress proxy for authorized users.
-listener "tcp" {
-  purpose = "proxy"
-  address = "0.0.0.0:9202"
+tls {
+  http = true
+  rpc  = true
+  verify_server_hostname = true
+  ca_file   = "/opt/consul/tls/ca.pem"
+  cert_file = "/opt/consul/tls/auto-encrypt.pem"
+  key_file  = "/opt/consul/tls/auto-encrypt-key.pem"
 }
+
+consul {
+  address = "127.0.0.1:8501"
+  ssl     = true
+  ca_file = "/opt/consul/tls/ca.pem"
+  cert_file = "/opt/consul/tls/auto-encrypt.pem"
+  key_file  = "/opt/consul/tls/auto-encrypt-key.pem"
+  client_service_name = "nomad-client"
+  client_auto_join    = true
+  auto_advertise      = true
+}
+
+plugin "containerd-driver" {
+  config { enabled = true }
+}
+EOF
+chown root:nomad /etc/nomad.d/nomad.hcl
+chmod 0640 /etc/nomad.d/nomad.hcl
+
+if [[ -n "${REGISTRY_SECRET_ARN}" ]]; then
+  REG_JSON="$(aws secretsmanager get-secret-value \
+    --region "$AWS_REGION" \
+    --secret-id "$REGISTRY_SECRET_ARN" \
+    --query SecretString --output text)"
+  python3 - "$REG_JSON" <<'PY'
+import json, sys, pathlib
+secret = json.loads(sys.argv[1])
+registry = secret.get("registry", "ghcr.io")
+username = secret["username"]
+password = secret["password"]
+# containerd CRI auth. The Nomad driver reads this when the task has no auth block.
+path = pathlib.Path("/etc/containerd/config.toml")
+text = path.read_text() if path.exists() else ""
+snippet = f"""
+
+[plugins."io.containerd.grpc.v1.cri".registry.configs."{registry}".auth]
+  username = "{username}"
+  password = "{password}"
+"""
+if registry not in text:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text + snippet)
+path.chmod(0o600)
+PY
+  unset REG_JSON
+  systemctl restart containerd || true
+fi
+
+if [[ "${ENABLE_BOUNDARY_WORKER}" == "true" ]]; then
+  cat >/etc/boundary.d/worker.hcl <<EOF
+disable_mlock = true
 
 worker {
-  # Names the worker dynamically utilizing its localized IP binding
-  name = "enytc-primary-worker-\$LOCAL_IP"
-  description = "A native boundary worker instance bridging authenticated traffic."
-  
-  # Connects upstream dynamically to the Controllers using Consul DNS service discovery natively.
-  # (Requires Consul DNS to be configured, or utilizing the native ALB/NLB in front of controllers).
-  # We establish initial upstreams targeting the default port.
-  initial_upstreams = [
-    "127.0.0.1:9201" # Temporary fallback, in true prod this routes via Consul to primary controllers
-  ]
+  name = "ingress-${LOCAL_IP}"
+  public_addr = "${LOCAL_IP}:9202"
+  initial_upstreams = ["${BOUNDARY_CLUSTER_ADDR}"]
+  tags {
+    type = ["ingress"]
+  }
+}
+
+listener "tcp" {
+  purpose     = "proxy"
+  address     = "${LOCAL_IP}:9202"
+  tls_disable = true
+}
+
+kms "awskms" {
+  purpose    = "worker-auth"
+  region     = "${AWS_REGION}"
+  kms_key_id = "${BOUNDARY_WORKER_KEY_ARN}"
 }
 EOF
+  chown root:boundary /etc/boundary.d/worker.hcl
+  chmod 0640 /etc/boundary.d/worker.hcl
+  systemctl enable boundary
+fi
 
-cat <<EOF > /etc/systemd/system/boundary.service
-[Unit]
-Description=Boundary Worker
-Requires=network-online.target
-After=network-online.target
+systemctl enable consul nomad
+systemctl restart consul
 
-[Service]
-ExecStart=/usr/bin/boundary server -config=/etc/boundary.d/worker.hcl
-User=root
-LimitNOFILE=65536
-Restart=on-failure
+# Wait briefly for auto-encrypt to write a leaf, then point Nomad at it.
+# Consul's default filenames live under the data dir.
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  if [[ -f /opt/consul/data/auto-encrypt/leaf.pem || -f /opt/consul/tls/auto-encrypt.pem ]]; then
+    break
+  fi
+  sleep 3
+done
 
-[Install]
-WantedBy=multi-user.target
-EOF
+# If Consul wrote the leaf under its data dir, publish the paths Nomad uses.
+if [[ -f /opt/consul/data/auto-encrypt/leaf.pem ]]; then
+  install -m 0640 -o root -g enytc-tls /opt/consul/data/auto-encrypt/leaf.pem /opt/consul/tls/auto-encrypt.pem
+  install -m 0640 -o root -g enytc-tls /opt/consul/data/auto-encrypt/leaf.key /opt/consul/tls/auto-encrypt-key.pem
+fi
 
-systemctl daemon-reload
-systemctl enable boundary
-# systemctl start boundary # Delayed until Controllers are initialized in AWS.
+systemctl restart nomad || true
+if [[ "${ENABLE_BOUNDARY_WORKER}" == "true" ]]; then
+  systemctl restart boundary || true
+fi

@@ -1,51 +1,67 @@
+# Operator UI proxy. It runs on app nodes, on port 8088, so it does not take
+# Traefik's port 8080. Boundary targets this port. The upstreams are HTTPS.
+# Consul no longer listens on plaintext 8500, and Vault and Nomad require TLS.
+# Waypoint is not part of this platform.
+
 job "internal-ui" {
-  datacenters = ["enytc-dc1"]
-  type        = "system" # Ensures one proxy exists natively on every data plane node
+  datacenters = ["enytc-dc1", "enytc-dc2"]
+  type        = "system"
+
+  constraint {
+    attribute = "${node.class}"
+    value     = "app"
+  }
 
   group "proxy" {
     network {
-      mode = "bridge"
+      mode = "host"
+
       port "http" {
-        # The exact port Boundary targets to establish the tunnel
-        static = 8080
-        to     = 8080
+        static = 8088
       }
     }
 
-    # Registers the Traefik proxy strictly inside the internal Service Mesh
+    volume "consul-ca" {
+      type      = "host"
+      source    = "consul-ca"
+      read_only = true
+    }
+
     service {
       name = "internal-ui"
       port = "http"
-      tags = ["internal", "boundary-target"]
 
       check {
         type     = "http"
         path     = "/ping"
+        port     = "http"
         interval = "10s"
         timeout  = "2s"
       }
     }
 
     task "traefik-internal" {
-      driver = "containerd"
+      driver = "containerd-driver"
+
+      volume_mount {
+        volume      = "consul-ca"
+        destination = "/consul-ca"
+        read_only   = true
+      }
 
       config {
-        image           = "traefik:v3.6"
-        user            = "nonroot:nonroot"
-        readonly_rootfs = true
+        image = "traefik:v3.6"
+
         args = [
-          "--api.dashboard=true",
+          "--api.dashboard=false",
+          "--api.insecure=false",
           "--ping=true",
           "--providers.file.directory=/local/traefik",
-          "--providers.file.watch=true",
-          "--entrypoints.web.address=:8080",
-          "--log.level=INFO"
+          "--entrypoints.web.address=:8088",
+          "--serversTransport.rootCAs=/consul-ca/ca.pem",
         ]
       }
 
-      # Dynamically injects the precise routing matrix leveraging local Consul DNS.
-      # By binding to `*.localhost`, when the developer opens the Boundary tunnel 
-      # mapped to local-port 8080, Traefik cleanly reads the HTTP Host header identically.
       template {
         data = <<EOF
 http:
@@ -62,43 +78,23 @@ http:
     boundary-router:
       rule: "Host(`boundary.localhost`)"
       service: "boundary-service"
-    waypoint-router:
-      rule: "Host(`waypoint.localhost`)"
-      service: "waypoint-service"
-    traefik-router:
-      rule: "Host(`traefik.localhost`)"
-      service: "api@internal"
-
   services:
     nomad-service:
       loadBalancer:
         servers:
-          # Nomad Control Plane
-          - url: "http://nomad.service.consul:4646"
-
+          - url: "https://nomad.service.consul:4646"
     vault-service:
       loadBalancer:
         servers:
-          # Vault Control Plane
-          - url: "http://active.vault.service.consul:8200"
-
+          - url: "https://active.vault.service.consul:8200"
     consul-service:
       loadBalancer:
         servers:
-          # Consul Control Plane
-          - url: "http://consul.service.consul:8500"
-
+          - url: "https://consul.service.consul:8501"
     boundary-service:
       loadBalancer:
         servers:
-          # Boundary Control Plane
-          - url: "http://127.0.0.1:9200" # Routed via ALB originally, or explicit IPs
-
-    waypoint-service:
-      loadBalancer:
-        servers:
-          # Waypoint Control Plane (Requires TLS natively skip verify)
-          - url: "https://127.0.0.1:9701"
+          - url: "https://boundary.service.consul:9200"
 EOF
         destination = "local/traefik/dynamic_config.yml"
       }

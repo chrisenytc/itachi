@@ -7,8 +7,13 @@
 
 job "grpc-auth-service" {
   region      = "global"
-  datacenter  = "enytc-dc1"
+  datacenters = ["enytc-dc1", "enytc-dc2"]
   type        = "service"
+
+  constraint {
+    attribute = "${node.class}"
+    value     = "app"
+  }
 
   group "grpc" {
     count = 3 # High Availability
@@ -21,8 +26,8 @@ job "grpc-auth-service" {
 
     # Natively binds to the exact cryptographically enforced role mapping to this job
     vault {
-      policies = ["amaterasu-base-policy", "amaterasu-grpc-auth-policy"]
-      role     = "auth_role"
+      policies = ["izanami-grpc-auth"]
+      role     = "grpc-auth-service"
     }
 
     # Job-level variables allow distinct implementations from a monolithic image
@@ -43,12 +48,7 @@ job "grpc-auth-service" {
         image           = "ghcr.io/enytc/amaterasu:latest"
         user            = "nonroot:nonroot"
         readonly_rootfs = true
-        ports = ["grpc"]
-        
-        auth {
-          username = "enytc-deployer"
-          password = "${REGISTRY_TOKEN}"
-        }
+        ports           = ["grpc"]
       }
 
       # ----------------------------------------------------------------------
@@ -56,12 +56,7 @@ job "grpc-auth-service" {
       # ----------------------------------------------------------------------
       template {
         data = <<EOF
-{{ with secret "secret/data/amaterasu/shared" }}
-REGISTRY_TOKEN="{{ .Data.data.github_pat }}"
-TELEMETRY_API_KEY="{{ .Data.data.telemetry_api_key }}"
-{{ end }}
-
-{{ with secret "secret/data/amaterasu/grpc/auth" }}
+{{ with secret "secret/data/izanami/grpc/auth" }}
 JWS_PRIVATE_KEY="{{ .Data.data.jws_private_key }}"
 JWS_PUBLIC_KEY="{{ .Data.data.jws_public_key }}"
 {{ end }}

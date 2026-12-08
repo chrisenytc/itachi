@@ -7,8 +7,13 @@
 
 job "webhooks-gateway" {
   region      = "global"
-  datacenter  = "enytc-dc1"
+  datacenters = ["enytc-dc1", "enytc-dc2"]
   type        = "service"
+
+  constraint {
+    attribute = "${node.class}"
+    value     = "app"
+  }
 
   group "api" {
     count = 3 # High Availability
@@ -21,7 +26,8 @@ job "webhooks-gateway" {
 
     # Matches the Vault Workload Identity Policy.
     vault {
-      policies = ["amaterasu-base-policy"]
+      policies = ["izanami-webhooks"]
+      role     = "webhooks-gateway"
     }
 
     env {
@@ -41,12 +47,7 @@ job "webhooks-gateway" {
         image           = "ghcr.io/enytc/amaterasu:latest"
         user            = "nonroot:nonroot"
         readonly_rootfs = true
-        ports = ["http"]
-        
-        auth {
-          username = "enytc-deployer"
-          password = "${REGISTRY_TOKEN}"
-        }
+        ports           = ["http"]
       }
 
       # ----------------------------------------------------------------------
@@ -54,16 +55,16 @@ job "webhooks-gateway" {
       # ----------------------------------------------------------------------
       template {
         data = <<EOF
-{{ with secret "database/creds/webhooks_role" }}
+{{ with secret "database/creds/webhooks-gateway" }}
 DATABASE_USER="{{ .Data.username }}"
 DATABASE_PASSWORD="{{ .Data.password }}"
-DATABASE_URL="postgres://{{ .Data.username }}:{{ .Data.password }}@pg-enytc.aivencloud.com:28608/defaultdb?sslmode=require"
+{{ with nomadVar "nomad/jobs/izanami" }}
+DATABASE_HOST="{{ .database_host }}"
+DATABASE_URL="postgres://{{ $.Data.username }}:{{ $.Data.password }}@{{ .database_host }}:5432/app?sslmode=verify-full"
 {{ end }}
-
-{{ with secret "secret/data/amaterasu/shared" }}
-REGISTRY_TOKEN="{{ .Data.data.github_pat }}"
+{{ end }}
+{{ with secret "secret/data/izanami/webhooks" }}
 WEBHOOK_SIGNING_SECRET="{{ .Data.data.webhook_signing_secret }}"
-TELEMETRY_API_KEY="{{ .Data.data.telemetry_api_key }}"
 {{ end }}
 EOF
         

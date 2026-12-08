@@ -1,64 +1,178 @@
-# ==============================================================================
-# AMATERASU INFRASTRUCTURE PRODUCTION - ROOT NETWORKING TOPOLOGY
-# ==============================================================================
-# This file instantiates the multi-region secure network module logic.
-# It defines an aggressively segmented public/private VPC topology utilizing
-# the 'us-east-1' provider (and eventually 'us-west-2' for HA clustering),
-# strictly honoring the Zero Trust network boundary architecture protocols.
-# ==============================================================================
+# =============================================================================
+# VPCs and the Transit Gateway
+# =============================================================================
+# Each Region is its own network module so a change in us-west-2 does not
+# plan the us-east-1 subnets. The modules do not take each other's outputs.
+# The peer CIDR is a local, which is how the NACLs can allow the other Region
+# without a dependency cycle between the modules.
+#
+# The Transit Gateway carries only the other VPC's CIDR. There is no default
+# route to the gateway. Internet egress stays on the NAT gateway in the same
+# Availability Zone, so a gateway outage does not black-hole package downloads
+# and a NAT outage does not black-hole Consul between Regions.
+#
+# Propagation is off. Static routes are readable: you can see the two CIDRs
+# and nothing else. A propagated route from a future attachment would appear
+# without a diff in this repository.
 
-# ------------------------------------------------------------------------------
-# Primary Region (US East 1) Secure Network
-# ------------------------------------------------------------------------------
-# Invoking the heavily audited and encapsulated infrastructure network module
-# to standardize deployment models strictly without configuration drift.
 module "network_primary" {
-  # Directs Terraform to source the module logic exactly from our local directory.
   source = "./modules/network"
 
-  # Applies the foundational labeling string for resources placed inside.
-  environment = "production-primary"
-
-  # We establish an expansive /16 block ensuring dense computational horizontal scale.
-  vpc_cidr = "10.0.0.0/16"
-
-  # We strategically pick two of the highest capacity US East zones to prevent outage risks.
-  azs = ["us-east-1a", "us-east-1b"]
-
-  # We define narrow /24 ingress segments for public gateways, prioritizing tight scopes.
-  public_subnets = ["10.0.1.0/24", "10.0.2.0/24"]
-
-  # We allocate substantially larger /20 segment ranges explicitly for hyper-scaled Nomad clients.
-  # This provides thousands of internal IP allocations strictly walled off from the Internet.
-  private_subnets = ["10.0.16.0/20", "10.0.32.0/20"]
+  name                 = "use1"
+  vpc_cidr             = local.primary_cidr
+  azs                  = var.primary_azs
+  public_subnets       = local.primary_public_subnets
+  private_subnets      = local.primary_private_subnets
+  peer_cidr            = local.secondary_cidr
+  flow_log_bucket_arn  = module.flow_use1.arn
+  flow_log_kms_key_arn = module.kms_audit_use1.arn
 }
 
-# ------------------------------------------------------------------------------
-# Secondary Region (US West 2) Secure Network
-# ------------------------------------------------------------------------------
-# Standing up secondary cluster architecture for cross-continental HashiStack resilience.
 module "network_secondary" {
-  # Repeating the local source call enforces 1:1 behavioral synchronization with primary.
   source = "./modules/network"
-
-  # To define regional boundary logic, this explicitly forces the secondary terraform provider block.
   providers = {
-    # This maps the root 'aws.west' configuration rigidly into the module's execution context.
     aws = aws.west
   }
 
-  # Delineates this environment strictly visually when debugging across multi-org consoles.
-  environment = "production-secondary"
+  name                 = "usw2"
+  vpc_cidr             = local.secondary_cidr
+  azs                  = var.secondary_azs
+  public_subnets       = local.secondary_public_subnets
+  private_subnets      = local.secondary_private_subnets
+  peer_cidr            = local.primary_cidr
+  flow_log_bucket_arn  = module.flow_usw2.arn
+  flow_log_kms_key_arn = module.kms_audit_usw2.arn
+}
 
-  # We use a non-overlapping /16 block exclusively to allow future peering Transit Gateways cleanly.
-  vpc_cidr = "10.1.0.0/16"
+resource "aws_ec2_transit_gateway" "primary" {
+  description                     = "Private connectivity to us-west-2. Not a path to the internet."
+  amazon_side_asn                 = 64512
+  auto_accept_shared_attachments  = "disable"
+  default_route_table_association = "enable"
+  default_route_table_propagation = "disable"
+  dns_support                     = "enable"
+  vpn_ecmp_support                = "disable"
+}
 
-  # We isolate our secondary clusters explicitly across dependable West coast AZ fault domains.
-  azs = ["us-west-2a", "us-west-2b"]
+resource "aws_ec2_transit_gateway" "secondary" {
+  provider                        = aws.west
+  description                     = "Private connectivity to us-east-1. Not a path to the internet."
+  amazon_side_asn                 = 64513
+  auto_accept_shared_attachments  = "disable"
+  default_route_table_association = "enable"
+  default_route_table_propagation = "disable"
+  dns_support                     = "enable"
+  vpn_ecmp_support                = "disable"
+}
 
-  # Mirroring the subnet scaling footprint established natively in the primary region exactly.
-  public_subnets = ["10.1.1.0/24", "10.1.2.0/24"]
+resource "aws_ec2_transit_gateway_vpc_attachment" "primary" {
+  subnet_ids         = module.network_primary.private_subnet_ids
+  transit_gateway_id = aws_ec2_transit_gateway.primary.id
+  vpc_id             = module.network_primary.vpc_id
+  dns_support        = "enable"
 
-  # Private node IP spacing remains equally expansive, allowing horizontal scaling replication parity.
-  private_subnets = ["10.1.16.0/20", "10.1.32.0/20"]
+  tags = { Name = "enytc-use1" }
+}
+
+resource "aws_ec2_transit_gateway_vpc_attachment" "secondary" {
+  provider           = aws.west
+  subnet_ids         = module.network_secondary.private_subnet_ids
+  transit_gateway_id = aws_ec2_transit_gateway.secondary.id
+  vpc_id             = module.network_secondary.vpc_id
+  dns_support        = "enable"
+
+  tags = { Name = "enytc-usw2" }
+}
+
+resource "aws_ec2_transit_gateway_peering_attachment" "regions" {
+  peer_account_id         = local.account_id
+  peer_region             = "us-west-2"
+  peer_transit_gateway_id = aws_ec2_transit_gateway.secondary.id
+  transit_gateway_id      = aws_ec2_transit_gateway.primary.id
+
+  tags = { Name = "enytc-use1-usw2" }
+}
+
+resource "aws_ec2_transit_gateway_peering_attachment_accepter" "regions" {
+  provider                      = aws.west
+  transit_gateway_attachment_id = aws_ec2_transit_gateway_peering_attachment.regions.id
+
+  tags = { Name = "enytc-use1-usw2" }
+}
+
+# Because propagation is disabled, each route table needs both the local VPC
+# (so return traffic can enter it) and the peer VPC (via the peering attachment).
+
+resource "aws_ec2_transit_gateway_route" "primary_local" {
+  destination_cidr_block         = local.primary_cidr
+  transit_gateway_attachment_id  = aws_ec2_transit_gateway_vpc_attachment.primary.id
+  transit_gateway_route_table_id = aws_ec2_transit_gateway.primary.association_default_route_table_id
+}
+
+resource "aws_ec2_transit_gateway_route" "primary_to_secondary" {
+  destination_cidr_block         = local.secondary_cidr
+  transit_gateway_attachment_id  = aws_ec2_transit_gateway_peering_attachment.regions.id
+  transit_gateway_route_table_id = aws_ec2_transit_gateway.primary.association_default_route_table_id
+
+  depends_on = [aws_ec2_transit_gateway_peering_attachment_accepter.regions]
+}
+
+resource "aws_ec2_transit_gateway_route" "secondary_local" {
+  provider                       = aws.west
+  destination_cidr_block         = local.secondary_cidr
+  transit_gateway_attachment_id  = aws_ec2_transit_gateway_vpc_attachment.secondary.id
+  transit_gateway_route_table_id = aws_ec2_transit_gateway.secondary.association_default_route_table_id
+}
+
+resource "aws_ec2_transit_gateway_route" "secondary_to_primary" {
+  provider                       = aws.west
+  destination_cidr_block         = local.primary_cidr
+  transit_gateway_attachment_id  = aws_ec2_transit_gateway_peering_attachment.regions.id
+  transit_gateway_route_table_id = aws_ec2_transit_gateway.secondary.association_default_route_table_id
+
+  depends_on = [aws_ec2_transit_gateway_peering_attachment_accepter.regions]
+}
+
+resource "aws_route" "primary_private_to_secondary" {
+  for_each = module.network_primary.private_route_table_ids
+
+  route_table_id         = each.value
+  destination_cidr_block = local.secondary_cidr
+  transit_gateway_id     = aws_ec2_transit_gateway.primary.id
+}
+
+resource "aws_route" "secondary_private_to_primary" {
+  provider = aws.west
+  for_each = module.network_secondary.private_route_table_ids
+
+  route_table_id         = each.value
+  destination_cidr_block = local.primary_cidr
+  transit_gateway_id     = aws_ec2_transit_gateway.secondary.id
+}
+
+module "security_primary" {
+  source = "./modules/security"
+
+  name                 = "use1"
+  vpc_id               = module.network_primary.vpc_id
+  vpc_cidr             = local.primary_cidr
+  peer_cidr            = local.secondary_cidr
+  edge_ingress_cidrs   = var.edge_ingress_cidrs
+  operator_cidrs       = var.operator_cidrs
+  boundary_controllers = true
+}
+
+module "security_secondary" {
+  source = "./modules/security"
+  providers = {
+    aws = aws.west
+  }
+
+  name                 = "usw2"
+  vpc_id               = module.network_secondary.vpc_id
+  vpc_cidr             = local.secondary_cidr
+  peer_cidr            = local.primary_cidr
+  edge_ingress_cidrs   = var.edge_ingress_cidrs
+  operator_cidrs       = var.operator_cidrs
+  boundary_controllers = false
 }

@@ -1,87 +1,85 @@
-# ==============================================================================
-# ENYTC INFRASTRUCTURE PRODUCTION - TRAEFIK INGRESS CONTROLLER
-# ==============================================================================
-# This job deploys Traefik natively across all Data Plane nodes identically.
-# It acts as the definitive edge for the private VPC, terminating SSL for
-# *.enytc.network and utilizing Consul to dynamically route to distinct jobs.
-# ==============================================================================
+# Traefik is the application edge on app nodes only.
+#
+# The load balancer terminates TLS and forwards HTTP to port 8080. This task
+# does not request certificates and does not expose the dashboard. Port 8082
+# is the health check the target group uses (/ping). Payment nodes do not run
+# this job: the constraint is the Nomad node class set by client-bootstrap.
+#
+# Consul's HTTP API is disabled on the nodes. The catalog provider uses HTTPS
+# and the CA mounted from the host volume. Image pull credentials live in
+# containerd on the node, written at boot from Secrets Manager, because the
+# driver config is not a template and cannot expand a secret at pull time.
 
-job "traefik-ingress" {
-  region      = "global"
-  datacenter  = "enytc-dc1"
-  
-  # Deploy as a system job to ensure it runs autonomously on every client node.
+job "traefik" {
+  datacenters = ["enytc-dc1", "enytc-dc2"]
   type        = "system"
 
-  # Requires network bridging to intercept external load balancer traffic natively.
+  constraint {
+    attribute = "${node.class}"
+    value     = "app"
+  }
+
   group "traefik" {
     network {
-      # Binds dynamically to the host interfaces exposed to the AWS NLB.
-      port "http" {
-        static = 80
+      mode = "host"
+
+      port "web" {
+        static = 8080
       }
-      port "https" {
-        static = 443
-      }
-      port "admin" {
+
+      port "ping" {
         static = 8082
       }
     }
 
-    # Integrates the official Docker image using the native Containerd execution driver.
+    volume "consul-ca" {
+      type      = "host"
+      source    = "consul-ca"
+      read_only = true
+    }
+
     task "server" {
-      driver = "docker" 
+      driver = "containerd-driver"
+
+      volume_mount {
+        volume      = "consul-ca"
+        destination = "/consul-ca"
+        read_only   = true
+      }
 
       config {
-        image           = "traefik:v3.6"
-        user            = "nonroot:nonroot"
-        readonly_rootfs = true
+        image        = "traefik:v3.6"
         network_mode = "host"
-        ports = ["admin", "http", "https"]
-        
-        # In a true immutable environment we use CLI args heavily over TOML files.
+
         args = [
-          "--api.insecure=true",          # Native Dashboard access exclusively on internal port.
-          "--accesslog=true",             # High visibility auditing internally.
-          
-          # Native HashiCorp Service Mesh Discovery.
+          "--ping=true",
+          "--ping.entrypoint=ping",
+          "--api.dashboard=false",
+          "--api.insecure=false",
+          "--accesslog=true",
           "--providers.consulcatalog=true",
-          "--providers.consulcatalog.endpoint.address=127.0.0.1:8500",
+          "--providers.consulcatalog.endpoint.address=127.0.0.1:8501",
+          "--providers.consulcatalog.endpoint.scheme=https",
+          "--providers.consulcatalog.endpoint.tls.ca=/consul-ca/ca.pem",
           "--providers.consulcatalog.exposedByDefault=false",
-
-          # Define the static entrypoints listening for external traffic.
-          "--entrypoints.web.address=:80",
-          "--entrypoints.websecure.address=:443",
-
-          # Redirect raw port 80 HTTP strictly to port 443 HTTPS.
-          "--entrypoints.web.http.redirections.entryPoint.to=websecure",
-          "--entrypoints.web.http.redirections.entryPoint.scheme=https",
-
-          # Configure ACME (Let's Encrypt) Automatic SSL Issue capability.
-          "--certificatesresolvers.le.acme.email=admin@enytc.network",
-          "--certificatesresolvers.le.acme.storage=acme.json",
-          "--certificatesresolvers.le.acme.tlschallenge=true"
+          "--entrypoints.web.address=:8080",
+          "--entrypoints.ping.address=:8082",
         ]
       }
 
       resources {
-        cpu    = 250 # 250 MHz
-        memory = 256 # 256 MB
+        cpu    = 250
+        memory = 256
       }
 
       service {
-        name = "traefik-admin"
-        port = "admin"
-        tags = [
-          "traefik.enable=true",
-          "traefik.http.routers.traefik-admin.rule=Host(`traefik.enytc.network`)",
-          "traefik.http.routers.traefik-admin.entrypoints=websecure",
-          "traefik.http.routers.traefik-admin.tls.certresolver=le"
-        ]
-        
+        name = "traefik"
+        port = "web"
+
         check {
-          type     = "tcp"
-          port     = "admin"
+          type     = "http"
+          path     = "/ping"
+          port     = "ping"
           interval = "10s"
           timeout  = "2s"
         }

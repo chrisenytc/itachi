@@ -59,7 +59,7 @@ help:
 # If a specific HOST_ID is provided, it pins the tunnel to that exact EC2 node.
 ssh:
 	@echo "Fetching Secure SSH Target ID from Terraform..."
-	$(eval TARGET_ID := $(shell terraform output -raw secure_ssh_target_id))
+	$(eval TARGET_ID := $(shell terraform -chdir=control-plane output -raw ssh_clients_target_id))
 	@if [ -z "$(TARGET_ID)" ]; then \
 		echo "CRITICAL: Could not fetch 'secure_ssh_target_id' from Terraform. Run 'terraform apply' first."; \
 		exit 1; \
@@ -85,7 +85,7 @@ ssh:
 # This prevents opening dangerous wildcards or relying on legacy enterprise VPNs.
 uis:
 	@echo "Fetching Internal UIs Target ID from Terraform..."
-	$(eval TARGET_ID := $(shell terraform output -raw internal_ui_target_id))
+	$(eval TARGET_ID := $(shell terraform -chdir=control-plane output -raw internal_ui_target_id))
 	@if [ -z "$(TARGET_ID)" ]; then \
 		echo "CRITICAL: Could not fetch 'internal_ui_target_id' from Terraform. Run 'terraform apply' first."; \
 		exit 1; \

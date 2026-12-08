@@ -51,7 +51,7 @@ build {
 
   # Upload and execute our bash provisioning sequence
   provisioner "shell" {
-    script          = "${path.root}/scripts/setup_server.sh"
+    script          = "${path.root}/scripts/setup-server.sh"
     execute_command = "sudo -E sh -c '{{ .Vars }} {{ .Path }}'"
   }
 }

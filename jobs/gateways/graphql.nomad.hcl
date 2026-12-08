@@ -8,8 +8,13 @@
 
 job "graphql-gateway" {
   region      = "global"
-  datacenter  = "enytc-dc1"
+  datacenters = ["enytc-dc1", "enytc-dc2"]
   type        = "service"
+
+  constraint {
+    attribute = "${node.class}"
+    value     = "app"
+  }
 
   # Deploy across native data-plane nodes
   group "api" {
@@ -22,8 +27,11 @@ job "graphql-gateway" {
     }
 
     # Maps natively to the Vault JWT auth method established in Terraform.
+    # One policy, named for this job. There is no shared base policy: the old
+    # one granted every job both database roles and a GitHub token.
     vault {
-      policies = ["amaterasu-base-policy"]
+      policies = ["izanami-graphql"]
+      role     = "graphql-gateway"
     }
 
     # Instructs the monolithic image to boot exclusively as the 'graphql' gateway
@@ -41,15 +49,12 @@ job "graphql-gateway" {
       driver = "containerd-driver"
 
       config {
+        # Pull auth is containerd's config on the node, from enytc/registry.
+        # ${REGISTRY_TOKEN} is not expanded in this block.
         image           = "ghcr.io/enytc/amaterasu:latest"
         user            = "nonroot:nonroot"
         readonly_rootfs = true
-        ports = ["http"]
-        
-        auth {
-          username = "enytc-deployer"
-          password = "${REGISTRY_TOKEN}"
-        }
+        ports           = ["http"]
       }
 
       # ----------------------------------------------------------------------
@@ -57,15 +62,13 @@ job "graphql-gateway" {
       # ----------------------------------------------------------------------
       template {
         data = <<EOF
-{{ with secret "database/creds/graphql_role" }}
+{{ with secret "database/creds/graphql-gateway" }}
 DATABASE_USER="{{ .Data.username }}"
 DATABASE_PASSWORD="{{ .Data.password }}"
-DATABASE_URL="postgres://{{ .Data.username }}:{{ .Data.password }}@pg-enytc.aivencloud.com:28608/defaultdb?sslmode=require"
+{{ with nomadVar "nomad/jobs/izanami" }}
+DATABASE_HOST="{{ .database_host }}"
+DATABASE_URL="postgres://{{ $.Data.username }}:{{ $.Data.password }}@{{ .database_host }}:5432/app?sslmode=verify-full"
 {{ end }}
-
-{{ with secret "secret/data/amaterasu/shared" }}
-REGISTRY_TOKEN="{{ .Data.data.github_pat }}"
-TELEMETRY_API_KEY="{{ .Data.data.telemetry_api_key }}"
 {{ end }}
 EOF
         

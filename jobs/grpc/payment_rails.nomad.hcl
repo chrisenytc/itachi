@@ -7,8 +7,14 @@
 
 job "grpc-payment-rails-service" {
   region      = "global"
-  datacenter  = "enytc-dc1"
+  datacenters = ["enytc-dc1", "enytc-dc2"]
   type        = "service"
+
+  # Not the public edge. This job is the reason the payment pool exists.
+  constraint {
+    attribute = "${node.class}"
+    value     = "payments"
+  }
 
   group "grpc" {
     count = 3
@@ -21,8 +27,8 @@ job "grpc-payment-rails-service" {
 
     # Authorizes exactly matching the strict payment_rails vault bound claim
     vault {
-      policies = ["amaterasu-base-policy", "amaterasu-grpc-payment_rails-policy"]
-      role     = "payment_rails_role"
+      policies = ["izanami-grpc-payment-rails"]
+      role     = "grpc-payment-rails-service"
     }
 
     env {
@@ -42,21 +48,11 @@ job "grpc-payment-rails-service" {
         user            = "nonroot:nonroot"
         readonly_rootfs = true
         ports = ["grpc"]
-        
-        auth {
-          username = "enytc-deployer"
-          password = "${REGISTRY_TOKEN}"
-        }
       }
 
       template {
         data = <<EOF
-{{ with secret "secret/data/amaterasu/shared" }}
-REGISTRY_TOKEN="{{ .Data.data.github_pat }}"
-TELEMETRY_API_KEY="{{ .Data.data.telemetry_api_key }}"
-{{ end }}
-
-{{ with secret "secret/data/amaterasu/grpc/payment_rails" }}
+{{ with secret "secret/data/izanami/grpc/payment-rails" }}
 STABLECOIN_RAILS_API_KEY="{{ .Data.data.api_key }}"
 STABLECOIN_RAILS_WEBHOOK_SECRET="{{ .Data.data.webhook_secret }}"
 {{ end }}

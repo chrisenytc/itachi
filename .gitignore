@@ -34,6 +34,13 @@ override.tf.json
 .terraformrc
 terraform.rc
 
+# Backend settings name the state bucket and the KMS key. They are account
+# identifiers and do not belong in git. Copy backend.hcl.sample.
+backend.hcl
+
+# Private keys and CA material produced while seeding secrets.
+*.pem
+
 # OS or IDE specific files
 .DS_Store
 .idea/
