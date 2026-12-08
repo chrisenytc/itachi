@@ -26,7 +26,7 @@ job "grpc-wallet-service" {
 
     # Cryptographically asserts native Vault token identity exclusively to this job
     vault {
-      policies = ["izanami-grpc-wallet"]
+      policies = ["itachi-grpc-wallet"]
       role     = "grpc-wallet-service"
     }
 
@@ -52,7 +52,7 @@ job "grpc-wallet-service" {
 
       template {
         data = <<EOF
-{{ with secret "secret/data/izanami/grpc/wallet" }}
+{{ with secret "secret/data/itachi/grpc/wallet" }}
 MAGIC_WALLET_ACCESS_KEY="{{ .Data.data.access_key }}"
 MAGIC_WALLET_RECOVERY_KEY="{{ .Data.data.recovery_key }}"
 {{ end }}

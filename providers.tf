@@ -17,7 +17,7 @@ provider "aws" {
 
   default_tags {
     tags = {
-      Application        = "izanami"
+      Application        = "itachi"
       Environment        = "production"
       Owner              = var.owner
       ManagedBy          = "terraform"
@@ -33,7 +33,7 @@ provider "aws" {
 
   default_tags {
     tags = {
-      Application        = "izanami"
+      Application        = "itachi"
       Environment        = "production"
       Owner              = var.owner
       ManagedBy          = "terraform"

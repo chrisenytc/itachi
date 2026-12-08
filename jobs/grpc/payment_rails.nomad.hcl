@@ -27,7 +27,7 @@ job "grpc-payment-rails-service" {
 
     # Authorizes exactly matching the strict payment_rails vault bound claim
     vault {
-      policies = ["izanami-grpc-payment-rails"]
+      policies = ["itachi-grpc-payment-rails"]
       role     = "grpc-payment-rails-service"
     }
 
@@ -52,7 +52,7 @@ job "grpc-payment-rails-service" {
 
       template {
         data = <<EOF
-{{ with secret "secret/data/izanami/grpc/payment-rails" }}
+{{ with secret "secret/data/itachi/grpc/payment-rails" }}
 STABLECOIN_RAILS_API_KEY="{{ .Data.data.api_key }}"
 STABLECOIN_RAILS_WEBHOOK_SECRET="{{ .Data.data.webhook_secret }}"
 {{ end }}

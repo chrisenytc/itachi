@@ -26,7 +26,7 @@ job "grpc-auth-service" {
 
     # Natively binds to the exact cryptographically enforced role mapping to this job
     vault {
-      policies = ["izanami-grpc-auth"]
+      policies = ["itachi-grpc-auth"]
       role     = "grpc-auth-service"
     }
 
@@ -56,7 +56,7 @@ job "grpc-auth-service" {
       # ----------------------------------------------------------------------
       template {
         data = <<EOF
-{{ with secret "secret/data/izanami/grpc/auth" }}
+{{ with secret "secret/data/itachi/grpc/auth" }}
 JWS_PRIVATE_KEY="{{ .Data.data.jws_private_key }}"
 JWS_PUBLIC_KEY="{{ .Data.data.jws_public_key }}"
 {{ end }}

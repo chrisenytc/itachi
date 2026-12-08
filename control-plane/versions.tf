@@ -30,7 +30,7 @@ terraform {
   }
 
   backend "s3" {
-    key          = "izanami/control-plane/terraform.tfstate"
+    key          = "itachi/control-plane/terraform.tfstate"
     encrypt      = true
     use_lockfile = true
   }

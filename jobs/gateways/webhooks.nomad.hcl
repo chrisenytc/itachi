@@ -26,7 +26,7 @@ job "webhooks-gateway" {
 
     # Matches the Vault Workload Identity Policy.
     vault {
-      policies = ["izanami-webhooks"]
+      policies = ["itachi-webhooks"]
       role     = "webhooks-gateway"
     }
 
@@ -58,12 +58,12 @@ job "webhooks-gateway" {
 {{ with secret "database/creds/webhooks-gateway" }}
 DATABASE_USER="{{ .Data.username }}"
 DATABASE_PASSWORD="{{ .Data.password }}"
-{{ with nomadVar "nomad/jobs/izanami" }}
+{{ with nomadVar "nomad/jobs/itachi" }}
 DATABASE_HOST="{{ .database_host }}"
 DATABASE_URL="postgres://{{ $.Data.username }}:{{ $.Data.password }}@{{ .database_host }}:5432/app?sslmode=verify-full"
 {{ end }}
 {{ end }}
-{{ with secret "secret/data/izanami/webhooks" }}
+{{ with secret "secret/data/itachi/webhooks" }}
 WEBHOOK_SIGNING_SECRET="{{ .Data.data.webhook_signing_secret }}"
 {{ end }}
 EOF

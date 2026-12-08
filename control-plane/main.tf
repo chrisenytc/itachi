@@ -44,35 +44,35 @@ resource "vault_audit" "file" {
 locals {
   jobs = {
     "graphql-gateway" = {
-      policy = "izanami-graphql"
+      policy = "itachi-graphql"
       ttl    = 3600
       paths = [
-        "secret/data/izanami/graphql",
+        "secret/data/itachi/graphql",
         "database/creds/graphql-gateway",
       ]
     }
     "webhooks-gateway" = {
-      policy = "izanami-webhooks"
+      policy = "itachi-webhooks"
       ttl    = 3600
       paths = [
-        "secret/data/izanami/webhooks",
+        "secret/data/itachi/webhooks",
         "database/creds/webhooks-gateway",
       ]
     }
     "grpc-auth-service" = {
-      policy = "izanami-grpc-auth"
+      policy = "itachi-grpc-auth"
       ttl    = 3600
-      paths  = ["secret/data/izanami/grpc/auth"]
+      paths  = ["secret/data/itachi/grpc/auth"]
     }
     "grpc-wallet-service" = {
-      policy = "izanami-grpc-wallet"
+      policy = "itachi-grpc-wallet"
       ttl    = 3600
-      paths  = ["secret/data/izanami/grpc/wallet"]
+      paths  = ["secret/data/itachi/grpc/wallet"]
     }
     "grpc-payment-rails-service" = {
-      policy = "izanami-grpc-payment-rails"
+      policy = "itachi-grpc-payment-rails"
       ttl    = 900
-      paths  = ["secret/data/izanami/grpc/payment-rails"]
+      paths  = ["secret/data/itachi/grpc/payment-rails"]
     }
   }
 }
@@ -239,7 +239,7 @@ resource "boundary_scope" "org" {
 
 resource "boundary_scope" "project" {
   scope_id                 = boundary_scope.org.id
-  name                     = "izanami"
+  name                     = "itachi"
   auto_create_admin_role   = true
   auto_create_default_role = true
 }

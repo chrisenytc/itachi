@@ -30,7 +30,7 @@ job "graphql-gateway" {
     # One policy, named for this job. There is no shared base policy: the old
     # one granted every job both database roles and a GitHub token.
     vault {
-      policies = ["izanami-graphql"]
+      policies = ["itachi-graphql"]
       role     = "graphql-gateway"
     }
 
@@ -65,7 +65,7 @@ job "graphql-gateway" {
 {{ with secret "database/creds/graphql-gateway" }}
 DATABASE_USER="{{ .Data.username }}"
 DATABASE_PASSWORD="{{ .Data.password }}"
-{{ with nomadVar "nomad/jobs/izanami" }}
+{{ with nomadVar "nomad/jobs/itachi" }}
 DATABASE_HOST="{{ .database_host }}"
 DATABASE_URL="postgres://{{ $.Data.username }}:{{ $.Data.password }}@{{ .database_host }}:5432/app?sslmode=verify-full"
 {{ end }}

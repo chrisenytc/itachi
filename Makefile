@@ -2,7 +2,7 @@
 # ENYTC INFRASTRUCTURE PRODUCTION - BOUNDARY COMMANDS
 # ==============================================================================
 # This Makefile acts as a simplified wrapper around the HashiCorp Boundary CLI.
-# Given the Zero-Trust architecture of the Izanami infrastructure, direct access
+# Given the Zero-Trust architecture of the Itachi infrastructure, direct access
 # (such as standard SSH or direct UI port exposure) is strictly prohibited.
 # 
 # How it works:

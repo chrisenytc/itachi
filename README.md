@@ -1,4 +1,4 @@
-# Izanami
+# Itachi
 
 Terraform for the Enytc production platform. Two Regions, us-east-1 and us-west-2. The application edge is an internet-facing load balancer with a web application firewall. The control plane is Consul, Vault, Nomad, and Boundary on a fixed three nodes per Region.
 

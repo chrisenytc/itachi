@@ -1,4 +1,4 @@
-# Izanami audit
+# Itachi audit
 
 Date: 8 December 2026. Terraform 1.17.3 and the AWS provider 6.75.0 both resolve and `terraform validate` succeeds for the platform root and for `control-plane/`. Nothing was applied.
 
