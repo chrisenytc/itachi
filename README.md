@@ -10,7 +10,7 @@ Two Regions, `us-east-1` and `us-west-2`. Private compute. A public edge that is
 
 This is the shape to have in place before the account is large: separate failure domains, separate instance roles, customer-managed keys, and a workload identity per job. Growing it is a quota increase and a scaling action. Redesigning it later, under traffic, is how raft clusters and payment paths get compromised.
 
-The defaults are the reference tenant: `name_prefix` `itachi`, private zone `itachi.network`, and Nomad issuer `https://nomad.itachi.internal`. Override them in tfvars. Nomad jobs take the same prefix, plus `image` and `public_hostname`, as `nomad job run -var`. Paths inside the AMI (`/etc/itachi`, the systemd units) and the state keys (`itachi/platform`, `itachi/control-plane`) stay fixed. Changing `name_prefix` or the zone on an existing state replaces buckets, secrets, roles, and the hosted zone. A prefix other than `itachi` needs a new AMI so the CloudWatch agent writes to the new log groups.
+The defaults are the reference tenant. [Customization](#customization) is how you change the prefix, the private zone, the Nomad issuer, the container image, and the public hostname.
 
 Itachi does not certify SOC 2, HIPAA, or PCI DSS. [docs/AUDIT_REPORT.md](docs/AUDIT_REPORT.md) lists the technical controls and the gaps an audit still has to cover. Do not describe the stack as active-active. Aurora is a writer plus a reader. Vault is one raft cluster per Region, and Vault OSS does not replicate. Boundary controllers run only in `us-east-1`.
 
@@ -19,6 +19,45 @@ Itachi does not certify SOC 2, HIPAA, or PCI DSS. [docs/AUDIT_REPORT.md](docs/AU
 Apply this repository only after the account foundation in [docs/AWS_ACCOUNT.md](docs/AWS_ACCOUNT.md) exists. That work is manual on purpose. Terraform cannot create the account it runs in, the organization that guards it, the identity provider humans use, or the bucket that holds its own state.
 
 At the default sizes the idle footprint is a few thousand US dollars a month: six NAT gateways, interface endpoints in both Regions, a Transit Gateway, Aurora Serverless v2 held at a production floor, and Graviton nodes that are not allowed to scale to zero. A new account will also refuse the Graviton launches until a quota increase lands. Read the account guide before the first `terraform apply`.
+
+## Customization
+
+Set the platform values in `terraform.tfvars`, copied from `terraform.tfvars.sample`. That file is gitignored. Leave a value unset to keep the default.
+
+| Variable | Default | What it sets |
+| --- | --- | --- |
+| `name_prefix` | `itachi` | Names of roles, groups, buckets, key aliases, log groups, and secrets. CloudTrail is `<prefix>-management`. Datacenters are `<prefix>-dc1` and `<prefix>-dc2`. The replication role can read every bucket named `<prefix>-*`, so the state bucket must not use that prefix. 1–16 characters, starting with a letter, lowercase letters, digits, and hyphens, and not ending in a hyphen. A longer prefix overflows the 32-character load balancer name limit. |
+| `private_zone_name` | `itachi.network` | The private hosted zone. Workers dial `boundary-cluster.<zone>:9201`. When `boundary_api_hostname` is empty, the API record is `boundary.<zone>`. |
+| `nomad_issuer` | `https://nomad.itachi.internal` | The OIDC issuer Nomad advertises. Vault binds the same value. |
+
+`control-plane/` has its own `name_prefix` and `nomad_issuer`. Pass the same two values you applied here. Vault rejects Nomad tokens when the issuer differs, and the job policies will not be the ones the Nomad jobs request.
+
+`scripts/seed-secrets.sh` reads `NAME_PREFIX` from the environment and defaults to `itachi`. Set it to the same prefix before it writes `NAME_PREFIX/consul/server` and `NAME_PREFIX/consul/client`.
+
+Nomad jobs are submitted separately. They are not rendered by Terraform. Every job takes `name_prefix`. The service jobs also take `image`. GraphQL and webhooks take `public_hostname`, and that name has to be on the ACM certificate.
+
+| Job variable | Default | Jobs |
+| --- | --- | --- |
+| `name_prefix` | `itachi` | All of them. Datacenters, Vault policy names, and secret paths are built from it. |
+| `image` | `ghcr.io/chrisenytc/amaterasu:latest` | GraphQL, webhooks, auth, wallet, payment rails. |
+| `public_hostname` | `skynet.example.com` | GraphQL and webhooks. |
+
+```bash
+nomad job run \
+  -var name_prefix=itachi \
+  -var image=ghcr.io/chrisenytc/amaterasu:latest \
+  -var public_hostname=skynet.example.com \
+  jobs/gateways/graphql.nomad.hcl
+```
+
+Pull credentials are still written into containerd at boot from the registry secret. The `image` variable does not expand a token inside the driver block.
+
+These stay fixed, including when `name_prefix` changes:
+
+- `/etc/itachi`, `/opt/itachi`, the `itachi-tls` group, and the systemd unit names. They are the install layout baked into the AMI.
+- State keys `itachi/platform/terraform.tfstate` and `itachi/control-plane/terraform.tfstate`.
+
+Changing `name_prefix` or `private_zone_name` on an existing state replaces buckets, secrets, roles, and the hosted zone. Object-lock buckets cannot be renamed. Treat that as a new state. A `name_prefix` other than `itachi` also needs a new Packer image: the CloudWatch agent reads `NAME_PREFIX` from user data, and an image built before that reads `/itachi/` only.
 
 ## What is opinionated
 
@@ -216,7 +255,7 @@ These exist before `terraform apply`, or the apply has nothing correct to attach
 | IAM Identity Center, an external IdP, MFA at the IdP, permission sets | Management account | Humans are not IAM users in the workload account. |
 | Region and audit-tamper SCPs on the workloads OU | Management account | The same intent is in `account.tf` for review. Attaching it from the workload account is the wrong direction. |
 | Service quota for Graviton On-Demand in both Regions | Workload account | New accounts cannot launch the default instance types. Apply before the increase is approved fails halfway. |
-| State bucket and its KMS key | Workload account, `us-east-1` | Terraform cannot create the bucket it stores its own state in. The name must not start with `itachi-`. No object lock. |
+| State bucket and its KMS key | Workload account, `us-east-1` | Terraform cannot create the bucket it stores its own state in. The name must not start with `<name_prefix>-` (default `itachi-`). No object lock. |
 | GitHub OIDC provider and the terraform role | Workload account | The workflow reads `vars.AWS_PLAN_ROLE_ARN`. Trust is limited to this repository's `main` branch. |
 | ACM certificates, DNS validation, status `ISSUED` | Both Regions | Certificates are inputs. The public zone is not this private zone. |
 | `edge_ingress_cidrs` and `operator_cidrs` | `terraform.tfvars` | Empty is closed. `0.0.0.0/0` is refused. |
