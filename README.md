@@ -1,8 +1,10 @@
+![Itachi](banner.png)
+
+[![Itachi](https://github.com/chrisenytc/itachi/actions/workflows/terraform.yml/badge.svg)](https://github.com/chrisenytc/itachi/actions/workflows/terraform.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![Terraform](https://img.shields.io/badge/Terraform-1.17.3-844FBA?logo=terraform&logoColor=white)](versions.tf) [![AWS provider](https://img.shields.io/badge/AWS%20provider-6.75-FF9900?logo=amazonaws&logoColor=white)](https://registry.terraform.io/providers/hashicorp/aws/latest)
+
 # Itachi
 
 > Opinionated reference infrastructure for a production AWS platform on the HashiCorp stack.
-
-[![Itachi](https://github.com/chrisenytc/itachi/actions/workflows/terraform.yml/badge.svg)](https://github.com/chrisenytc/itachi/actions/workflows/terraform.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![Terraform](https://img.shields.io/badge/Terraform-1.17.3-844FBA?logo=terraform&logoColor=white)](versions.tf) [![AWS provider](https://img.shields.io/badge/AWS%20provider-6.75-FF9900?logo=amazonaws&logoColor=white)](https://registry.terraform.io/providers/hashicorp/aws/latest)
 
 ## Introduction
 
