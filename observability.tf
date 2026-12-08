@@ -46,7 +46,7 @@ resource "aws_cloudwatch_log_group" "cloudtrail" {
 }
 
 resource "aws_iam_role" "cloudtrail" {
-  name = "enytc-cloudtrail-logs"
+  name = "${var.name_prefix}-cloudtrail-logs"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -90,7 +90,7 @@ resource "aws_cloudtrail" "management" {
 }
 
 resource "aws_iam_role" "config" {
-  name = "enytc-config"
+  name = "${var.name_prefix}-config"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -144,7 +144,7 @@ resource "aws_iam_role_policy" "config_kms" {
 }
 
 resource "aws_config_configuration_recorder" "primary" {
-  name     = "enytc"
+  name     = var.name_prefix
   role_arn = aws_iam_role.config.arn
 
   recording_group {
@@ -155,7 +155,7 @@ resource "aws_config_configuration_recorder" "primary" {
 
 resource "aws_config_configuration_recorder" "secondary" {
   provider = aws.west
-  name     = "enytc"
+  name     = var.name_prefix
   role_arn = aws_iam_role.config.arn
 
   recording_group {
@@ -165,14 +165,14 @@ resource "aws_config_configuration_recorder" "secondary" {
 }
 
 resource "aws_config_delivery_channel" "primary" {
-  name           = "enytc"
+  name           = var.name_prefix
   s3_bucket_name = module.config_use1.id
   depends_on     = [aws_config_configuration_recorder.primary]
 }
 
 resource "aws_config_delivery_channel" "secondary" {
   provider       = aws.west
-  name           = "enytc"
+  name           = var.name_prefix
   s3_bucket_name = module.config_usw2.id
   depends_on     = [aws_config_configuration_recorder.secondary]
 }
@@ -368,13 +368,13 @@ resource "aws_kms_key" "alarms_west" {
 }
 
 resource "aws_sns_topic" "alarms" {
-  name              = "enytc-alarms"
+  name              = "${var.name_prefix}-alarms"
   kms_master_key_id = aws_kms_key.alarms.arn
 }
 
 resource "aws_sns_topic" "alarms_west" {
   provider          = aws.west
-  name              = "enytc-alarms"
+  name              = "${var.name_prefix}-alarms"
   kms_master_key_id = aws_kms_key.alarms_west.arn
 }
 
@@ -429,7 +429,7 @@ resource "aws_sns_topic_subscription" "alarms_west" {
 }
 
 resource "aws_cloudwatch_event_rule" "guardduty" {
-  name = "enytc-guardduty"
+  name = "${var.name_prefix}-guardduty"
   event_pattern = jsonencode({
     source      = ["aws.guardduty"]
     detail-type = ["GuardDuty Finding"]
@@ -438,7 +438,7 @@ resource "aws_cloudwatch_event_rule" "guardduty" {
 
 resource "aws_cloudwatch_event_rule" "guardduty_west" {
   provider = aws.west
-  name     = "enytc-guardduty"
+  name     = "${var.name_prefix}-guardduty"
   event_pattern = jsonencode({
     source      = ["aws.guardduty"]
     detail-type = ["GuardDuty Finding"]
@@ -459,7 +459,7 @@ resource "aws_cloudwatch_event_target" "guardduty_west" {
 }
 
 resource "aws_cloudwatch_metric_alarm" "aurora_cpu" {
-  alarm_name          = "enytc-boundary-use1-cpu"
+  alarm_name          = "${var.name_prefix}-boundary-use1-cpu"
   comparison_operator = "GreaterThanThreshold"
   evaluation_periods  = 3
   metric_name         = "CPUUtilization"

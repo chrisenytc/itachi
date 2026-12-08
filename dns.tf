@@ -1,7 +1,7 @@
 # =============================================================================
 # Private DNS
 # =============================================================================
-# enytc.network is private and associated with both VPCs. It is not the
+# var.private_zone_name is private and associated with both VPCs. It is not the
 # public application zone, and these records are not a failover product.
 # Aurora, Vault, and Boundary are active-passive; publishing latency-based
 # records to both Regions would send writes at a reader.
@@ -12,7 +12,7 @@
 # and is restricted to operator_cidrs.
 
 resource "aws_route53_zone" "internal" {
-  name    = "enytc.network"
+  name    = var.private_zone_name
   comment = "Private zone for cluster addresses. Not the public application zone."
 
   vpc {
@@ -34,7 +34,7 @@ resource "aws_route53_zone_association" "secondary" {
 
 resource "aws_route53_record" "boundary_cluster" {
   zone_id = aws_route53_zone.internal.zone_id
-  name    = "boundary-cluster.enytc.network"
+  name    = "boundary-cluster.${var.private_zone_name}"
   type    = "A"
 
   alias {
@@ -48,7 +48,7 @@ resource "aws_route53_record" "boundary_api" {
   count = var.boundary_api_hostname == "" ? 1 : 0
 
   zone_id = aws_route53_zone.internal.zone_id
-  name    = "boundary.enytc.network"
+  name    = "boundary.${var.private_zone_name}"
   type    = "A"
 
   alias {

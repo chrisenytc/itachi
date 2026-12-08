@@ -11,6 +11,12 @@
 # (9202) so an operator can reach an ingress worker during a regional test,
 # but that worker dials the primary cluster over the Transit Gateway.
 
+variable "name_prefix" {
+  type        = string
+  description = "Prefix for resource names. The root module passes name_prefix. Load balancer names are prefix, region label, and a suffix, and must stay within 32 characters."
+  default     = "itachi"
+}
+
 variable "name" {
   type        = string
   description = "Short Region label, use1 or usw2."

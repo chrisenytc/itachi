@@ -16,7 +16,7 @@
 
 resource "aws_ami_copy" "server" {
   provider          = aws.west
-  name              = "enytc-server-${var.server_ami_id}"
+  name              = "${var.name_prefix}-server-${var.server_ami_id}"
   description       = "us-west-2 copy of the control plane AMI, encrypted with the regional CMK."
   source_ami_id     = var.server_ami_id
   source_ami_region = "us-east-1"
@@ -26,7 +26,7 @@ resource "aws_ami_copy" "server" {
 
 resource "aws_ami_copy" "client" {
   provider          = aws.west
-  name              = "enytc-client-${var.client_ami_id}"
+  name              = "${var.name_prefix}-client-${var.client_ami_id}"
   description       = "us-west-2 copy of the client AMI, encrypted with the regional CMK."
   source_ami_id     = var.client_ami_id
   source_ami_region = "us-east-1"
@@ -36,7 +36,8 @@ resource "aws_ami_copy" "client" {
 
 locals {
   userdata_common = {
-    boundary_cluster_addr = "boundary-cluster.enytc.network:9201"
+    name_prefix           = var.name_prefix
+    boundary_cluster_addr = "boundary-cluster.${var.private_zone_name}:9201"
     boundary_api_hostname = local.boundary_api_hostname
     nomad_oidc_issuer     = local.nomad_issuer
     raft_bucket           = module.raft.id
@@ -48,7 +49,7 @@ locals {
 module "servers_primary" {
   source = "./modules/compute"
 
-  name                      = "enytc-use1-servers"
+  name                      = "${var.name_prefix}-use1-servers"
   ami_id                    = var.server_ami_id
   instance_type             = var.server_instance_type
   subnet_ids                = module.network_primary.private_subnet_ids
@@ -67,15 +68,15 @@ module "servers_primary" {
   ])
 
   instance_tags = {
-    ConsulAutoJoin = "enytc-dc1"
+    ConsulAutoJoin = "${var.name_prefix}-dc1"
     Role           = "server"
-    Datacenter     = "enytc-dc1"
+    Datacenter     = "${var.name_prefix}-dc1"
   }
 
   user_data = templatefile("${path.module}/templates/userdata.sh.tftpl", merge(local.userdata_common, {
-    datacenter                = "enytc-dc1"
+    datacenter                = "${var.name_prefix}-dc1"
     aws_region                = "us-east-1"
-    consul_join_tag           = "enytc-dc1"
+    consul_join_tag           = "${var.name_prefix}-dc1"
     bootstrap_expect          = "3"
     node_class                = "server"
     consul_secret_arn         = aws_secretsmanager_secret.consul_server.arn
@@ -97,7 +98,7 @@ module "servers_secondary" {
     aws = aws.west
   }
 
-  name                      = "enytc-usw2-servers"
+  name                      = "${var.name_prefix}-usw2-servers"
   ami_id                    = aws_ami_copy.server.id
   instance_type             = var.server_instance_type
   subnet_ids                = module.network_secondary.private_subnet_ids
@@ -113,15 +114,15 @@ module "servers_secondary" {
   target_group_arns         = []
 
   instance_tags = {
-    ConsulAutoJoin = "enytc-dc2"
+    ConsulAutoJoin = "${var.name_prefix}-dc2"
     Role           = "server"
-    Datacenter     = "enytc-dc2"
+    Datacenter     = "${var.name_prefix}-dc2"
   }
 
   user_data = templatefile("${path.module}/templates/userdata.sh.tftpl", merge(local.userdata_common, {
-    datacenter                = "enytc-dc2"
+    datacenter                = "${var.name_prefix}-dc2"
     aws_region                = "us-west-2"
-    consul_join_tag           = "enytc-dc2"
+    consul_join_tag           = "${var.name_prefix}-dc2"
     bootstrap_expect          = "3"
     node_class                = "server"
     consul_secret_arn         = local.consul_server_secret_west
@@ -140,7 +141,7 @@ module "servers_secondary" {
 module "app_primary" {
   source = "./modules/compute"
 
-  name                      = "enytc-use1-app"
+  name                      = "${var.name_prefix}-use1-app"
   ami_id                    = var.client_ami_id
   instance_type             = var.app_instance_type
   subnet_ids                = module.network_primary.private_subnet_ids
@@ -160,15 +161,15 @@ module "app_primary" {
   ]
 
   instance_tags = {
-    ConsulAutoJoin = "enytc-dc1"
+    ConsulAutoJoin = "${var.name_prefix}-dc1"
     Role           = "app"
-    Datacenter     = "enytc-dc1"
+    Datacenter     = "${var.name_prefix}-dc1"
   }
 
   user_data = templatefile("${path.module}/templates/userdata.sh.tftpl", merge(local.userdata_common, {
-    datacenter                = "enytc-dc1"
+    datacenter                = "${var.name_prefix}-dc1"
     aws_region                = "us-east-1"
-    consul_join_tag           = "enytc-dc1"
+    consul_join_tag           = "${var.name_prefix}-dc1"
     bootstrap_expect          = ""
     node_class                = "app"
     consul_secret_arn         = aws_secretsmanager_secret.consul_client.arn
@@ -191,7 +192,7 @@ module "app_secondary" {
     aws = aws.west
   }
 
-  name                      = "enytc-usw2-app"
+  name                      = "${var.name_prefix}-usw2-app"
   ami_id                    = aws_ami_copy.client.id
   instance_type             = var.app_instance_type
   subnet_ids                = module.network_secondary.private_subnet_ids
@@ -211,15 +212,15 @@ module "app_secondary" {
   ]
 
   instance_tags = {
-    ConsulAutoJoin = "enytc-dc2"
+    ConsulAutoJoin = "${var.name_prefix}-dc2"
     Role           = "app"
-    Datacenter     = "enytc-dc2"
+    Datacenter     = "${var.name_prefix}-dc2"
   }
 
   user_data = templatefile("${path.module}/templates/userdata.sh.tftpl", merge(local.userdata_common, {
-    datacenter                = "enytc-dc2"
+    datacenter                = "${var.name_prefix}-dc2"
     aws_region                = "us-west-2"
-    consul_join_tag           = "enytc-dc2"
+    consul_join_tag           = "${var.name_prefix}-dc2"
     bootstrap_expect          = ""
     node_class                = "app"
     consul_secret_arn         = local.consul_client_secret_west
@@ -239,7 +240,7 @@ module "app_secondary" {
 module "payment_primary" {
   source = "./modules/compute"
 
-  name                      = "enytc-use1-payments"
+  name                      = "${var.name_prefix}-use1-payments"
   ami_id                    = var.client_ami_id
   instance_type             = var.payment_instance_type
   subnet_ids                = module.network_primary.private_subnet_ids
@@ -256,15 +257,15 @@ module "payment_primary" {
   target_group_arns         = []
 
   instance_tags = {
-    ConsulAutoJoin = "enytc-dc1"
+    ConsulAutoJoin = "${var.name_prefix}-dc1"
     Role           = "payments"
-    Datacenter     = "enytc-dc1"
+    Datacenter     = "${var.name_prefix}-dc1"
   }
 
   user_data = templatefile("${path.module}/templates/userdata.sh.tftpl", merge(local.userdata_common, {
-    datacenter                = "enytc-dc1"
+    datacenter                = "${var.name_prefix}-dc1"
     aws_region                = "us-east-1"
-    consul_join_tag           = "enytc-dc1"
+    consul_join_tag           = "${var.name_prefix}-dc1"
     bootstrap_expect          = ""
     node_class                = "payments"
     consul_secret_arn         = aws_secretsmanager_secret.consul_client.arn
@@ -287,7 +288,7 @@ module "payment_secondary" {
     aws = aws.west
   }
 
-  name                      = "enytc-usw2-payments"
+  name                      = "${var.name_prefix}-usw2-payments"
   ami_id                    = aws_ami_copy.client.id
   instance_type             = var.payment_instance_type
   subnet_ids                = module.network_secondary.private_subnet_ids
@@ -304,15 +305,15 @@ module "payment_secondary" {
   target_group_arns         = []
 
   instance_tags = {
-    ConsulAutoJoin = "enytc-dc2"
+    ConsulAutoJoin = "${var.name_prefix}-dc2"
     Role           = "payments"
-    Datacenter     = "enytc-dc2"
+    Datacenter     = "${var.name_prefix}-dc2"
   }
 
   user_data = templatefile("${path.module}/templates/userdata.sh.tftpl", merge(local.userdata_common, {
-    datacenter                = "enytc-dc2"
+    datacenter                = "${var.name_prefix}-dc2"
     aws_region                = "us-west-2"
-    consul_join_tag           = "enytc-dc2"
+    consul_join_tag           = "${var.name_prefix}-dc2"
     bootstrap_expect          = ""
     node_class                = "payments"
     consul_secret_arn         = local.consul_client_secret_west

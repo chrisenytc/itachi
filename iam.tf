@@ -118,19 +118,19 @@ locals {
 
 resource "aws_iam_role" "server" {
   for_each           = local.server_iam
-  name               = "enytc-server-${each.key}"
+  name               = "${var.name_prefix}-server-${each.key}"
   assume_role_policy = local.ec2_assume_role
 }
 
 resource "aws_iam_role" "app" {
   for_each           = local.app_iam
-  name               = "enytc-app-${each.key}"
+  name               = "${var.name_prefix}-app-${each.key}"
   assume_role_policy = local.ec2_assume_role
 }
 
 resource "aws_iam_role" "payment" {
   for_each           = local.payment_iam
-  name               = "enytc-payment-${each.key}"
+  name               = "${var.name_prefix}-payment-${each.key}"
   assume_role_policy = local.ec2_assume_role
 }
 

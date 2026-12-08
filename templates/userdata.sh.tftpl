@@ -9,8 +9,9 @@
 # AMI. Changing this file only retargets the node and rolls the group.
 set -euo pipefail
 umask 077
-install -d -m 0700 /etc/enytc
-cat > /etc/enytc/bootstrap.env <<'EOF'
+install -d -m 0700 /etc/itachi
+cat > /etc/itachi/bootstrap.env <<'EOF'
+NAME_PREFIX=${name_prefix}
 DATACENTER=${datacenter}
 AWS_REGION=${aws_region}
 CONSUL_JOIN_TAG=${consul_join_tag}
@@ -32,5 +33,5 @@ ENABLE_BOUNDARY=${enable_boundary}
 ENABLE_BOUNDARY_WORKER=${enable_boundary_worker}
 NOMAD_OIDC_ISSUER=${nomad_oidc_issuer}
 EOF
-chmod 0600 /etc/enytc/bootstrap.env
+chmod 0600 /etc/itachi/bootstrap.env
 exec /usr/local/sbin/${entrypoint}

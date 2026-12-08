@@ -23,9 +23,9 @@ echo ">>> Installing HashiCorp Control Plane Binaries..."
 # Installing the core 5 components of the control plane stack along with jq for JSON parsing.
 # waypoint is not installed. It shared Boundary's database with TLS disabled.
 yum install -y consul vault nomad boundary jq awscli amazon-cloudwatch-agent
-install -d -m 0755 /opt/enytc /usr/local/sbin
-curl -fsSL -o /opt/enytc/rds-global-bundle.pem https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem
-chmod 0644 /opt/enytc/rds-global-bundle.pem
+install -d -m 0755 /opt/itachi /usr/local/sbin
+curl -fsSL -o /opt/itachi/rds-global-bundle.pem https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem
+chmod 0644 /opt/itachi/rds-global-bundle.pem
 
 echo ">>> Pre-creating systemd data directories..."
 mkdir -p /opt/consul /etc/consul.d

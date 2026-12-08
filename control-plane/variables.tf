@@ -2,6 +2,23 @@
 # Nothing here has a default that pretends to be a real issuer or a real URL.
 # The GitHub Actions token issuer is rejected: that is a CI identity, and the
 # previous stack used it as the human login for Boundary.
+#
+# name_prefix and nomad_issuer must be the values applied in the platform
+# root. The defaults match that root. A platform apply that overrode them
+# has to override them here too, or Vault will bind the wrong issuer and
+# the job policies will not be the ones the Nomad jobs request.
+
+variable "name_prefix" {
+  type        = string
+  description = "Platform name_prefix. Vault policy names, secret paths, and the Boundary org name are built from it."
+  default     = "itachi"
+}
+
+variable "nomad_issuer" {
+  type        = string
+  description = "Platform nomad_issuer. Vault rejects Nomad workload tokens when this differs from the issuer the servers advertise."
+  default     = "https://nomad.itachi.internal"
+}
 
 variable "vault_address" {
   type        = string

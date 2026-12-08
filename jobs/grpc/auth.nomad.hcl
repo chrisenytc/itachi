@@ -1,13 +1,25 @@
 # ==============================================================================
-# ENYTC INFRASTRUCTURE PRODUCTION - AUTH GRPC MICROSERVICE
+# ITACHI INFRASTRUCTURE PRODUCTION - AUTH GRPC MICROSERVICE
 # ==============================================================================
 # Isolated gRPC service responsible for cryptographic token generation and
 # verification. The ONLY job in the cluster granted access to the JWS keys.
 # ==============================================================================
 
+variable "name_prefix" {
+  type        = string
+  default     = "itachi"
+  description = "Must match the platform name_prefix. Datacenters are <prefix>-dc1 and <prefix>-dc2."
+}
+
+variable "image" {
+  type        = string
+  default     = "ghcr.io/chrisenytc/amaterasu:latest"
+  description = "Container image. Pull credentials are written into containerd at boot from the registry secret. This block does not expand a token."
+}
+
 job "grpc-auth-service" {
   region      = "global"
-  datacenters = ["enytc-dc1", "enytc-dc2"]
+  datacenters = ["${var.name_prefix}-dc1", "${var.name_prefix}-dc2"]
   type        = "service"
 
   constraint {
@@ -26,7 +38,7 @@ job "grpc-auth-service" {
 
     # Natively binds to the exact cryptographically enforced role mapping to this job
     vault {
-      policies = ["itachi-grpc-auth"]
+      policies = ["${var.name_prefix}-grpc-auth"]
       role     = "grpc-auth-service"
     }
 
@@ -45,7 +57,7 @@ job "grpc-auth-service" {
 
       # Uses Vault to fetch the GitHub PAT to pull from the private registry
       config {
-        image           = "ghcr.io/enytc/amaterasu:latest"
+        image           = var.image
         user            = "nonroot:nonroot"
         readonly_rootfs = true
         ports           = ["grpc"]
@@ -56,7 +68,7 @@ job "grpc-auth-service" {
       # ----------------------------------------------------------------------
       template {
         data = <<EOF
-{{ with secret "secret/data/itachi/grpc/auth" }}
+{{ with secret "secret/data/${var.name_prefix}/grpc/auth" }}
 JWS_PRIVATE_KEY="{{ .Data.data.jws_private_key }}"
 JWS_PUBLIC_KEY="{{ .Data.data.jws_public_key }}"
 {{ end }}

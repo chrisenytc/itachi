@@ -52,61 +52,61 @@ locals {
 }
 
 resource "aws_security_group" "alb" {
-  name        = "enytc-${var.name}-alb"
+  name        = "${var.name_prefix}-${var.name}-alb"
   description = "Public application edge. TLS only, from the configured caller ranges."
   vpc_id      = var.vpc_id
 
-  tags = { Name = "enytc-${var.name}-alb" }
+  tags = { Name = "${var.name_prefix}-${var.name}-alb" }
 }
 
 resource "aws_security_group" "boundary_nlb" {
-  name        = "enytc-${var.name}-boundary"
+  name        = "${var.name_prefix}-${var.name}-boundary"
   description = "Operator entry to Boundary workers and, in the primary Region, the controller API."
   vpc_id      = var.vpc_id
 
-  tags = { Name = "enytc-${var.name}-boundary" }
+  tags = { Name = "${var.name_prefix}-${var.name}-boundary" }
 }
 
 resource "aws_security_group" "boundary_cluster" {
   count = var.boundary_controllers ? 1 : 0
 
-  name        = "enytc-${var.name}-boundary-cluster"
+  name        = "${var.name_prefix}-${var.name}-boundary-cluster"
   description = "Internal load balancer workers use to reach Boundary controllers."
   vpc_id      = var.vpc_id
 
-  tags = { Name = "enytc-${var.name}-boundary-cluster" }
+  tags = { Name = "${var.name_prefix}-${var.name}-boundary-cluster" }
 }
 
 resource "aws_security_group" "servers" {
-  name        = "enytc-${var.name}-servers"
+  name        = "${var.name_prefix}-${var.name}-servers"
   description = "Consul, Vault, Nomad, and Boundary controllers."
   vpc_id      = var.vpc_id
 
-  tags = { Name = "enytc-${var.name}-servers" }
+  tags = { Name = "${var.name_prefix}-${var.name}-servers" }
 }
 
 resource "aws_security_group" "app" {
-  name        = "enytc-${var.name}-app"
+  name        = "${var.name_prefix}-${var.name}-app"
   description = "Application clients, Traefik, and Boundary ingress workers."
   vpc_id      = var.vpc_id
 
-  tags = { Name = "enytc-${var.name}-app" }
+  tags = { Name = "${var.name_prefix}-${var.name}-app" }
 }
 
 resource "aws_security_group" "payment" {
-  name        = "enytc-${var.name}-payment"
+  name        = "${var.name_prefix}-${var.name}-payment"
   description = "Payment clients. No public ports and no path to the database."
   vpc_id      = var.vpc_id
 
-  tags = { Name = "enytc-${var.name}-payment" }
+  tags = { Name = "${var.name_prefix}-${var.name}-payment" }
 }
 
 resource "aws_security_group" "database" {
-  name        = "enytc-${var.name}-database"
+  name        = "${var.name_prefix}-${var.name}-database"
   description = "Aurora. Accepts Postgres only from the control plane in this Region."
   vpc_id      = var.vpc_id
 
-  tags = { Name = "enytc-${var.name}-database" }
+  tags = { Name = "${var.name_prefix}-${var.name}-database" }
 }
 
 resource "aws_vpc_security_group_ingress_rule" "alb_https" {

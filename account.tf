@@ -75,7 +75,7 @@ resource "aws_organizations_organization" "this" {
 resource "aws_organizations_policy" "guardrails" {
   count = var.manage_organization ? 1 : 0
 
-  name        = "enytc-guardrails"
+  name        = "${var.name_prefix}-guardrails"
   description = "Protect audit services and keep workloads in the two approved Regions."
   type        = "SERVICE_CONTROL_POLICY"
 

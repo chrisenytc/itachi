@@ -14,7 +14,7 @@ You can run `terraform plan` in the workload account only when all of these are 
 - The workload account is a member. Root has MFA, no access keys, and is not how you log in day to day.
 - A permission set lets a small platform group administer the workload account, with MFA enforced at the identity provider.
 - Service Quotas shows the Graviton On-Demand increase as approved in both Regions.
-- The state bucket exists in `us-east-1`, versioned, encrypted with a customer-managed key, public access blocked, and its name does not start with `enytc-`.
+- The state bucket exists in `us-east-1`, versioned, encrypted with a customer-managed key, public access blocked, and its name does not start with the platform `name_prefix` followed by a hyphen (default `itachi-`).
 - ACM certificates in both Regions are `ISSUED`.
 - GuardDuty, Security Hub, and AWS Config are not already turned on in the workload account, unless you are prepared to import them. This stack creates those singletons.
 - `edge_ingress_cidrs` is the proxy's published ranges, or empty. It is not `0.0.0.0/0`.
@@ -66,7 +66,7 @@ Invite or create the member accounts from the management account (`aws organizat
 
 Enable service access, from the management account, for CloudTrail, Config, GuardDuty, Security Hub, Backup, and IAM Identity Center. Delegate administration:
 
-- CloudTrail and the organization trail bucket: log archive account. The organization trail is the record a workload role cannot delete. Name it something other than `enytc-management`. That name is the trail this stack creates inside the workload account, and the bucket policy is built from that string.
+- CloudTrail and the organization trail bucket: log archive account. The organization trail is the record a workload role cannot delete. Name it something other than `<name_prefix>-management` (default `itachi-management`). That name is the trail this stack creates inside the workload account, and the bucket policy is built from that string.
 - GuardDuty, Security Hub, IAM Access Analyzer: security tooling account, auto-enabled for every account **except the Itachi workload account** until you have read the collisions section. Access Analyzer at the organization level is worth turning on. This stack does not create it.
 - Do not delegate those services into the workload account. The workload account should not be able to disable the org trail.
 
@@ -202,7 +202,7 @@ Do not enable VPC Block Public Access in bidirectional mode on the workload acco
 
 One bucket in the workload account, `us-east-1`, shared by the platform state (`itachi/platform/terraform.tfstate`) and the control-plane state (`itachi/control-plane/terraform.tfstate`). The key is already set in `versions.tf` and `control-plane/versions.tf`. `backend.hcl` supplies the bucket, the Region, and the KMS key ARN at `terraform init`.
 
-The bucket name must be globally unique and must **not** match `enytc-*`. The replication role this stack creates can read every bucket with that prefix. `itachi-tfstate-<account-id>` is a fine name.
+The bucket name must be globally unique and must **not** start with `<name_prefix>-` (default `itachi-`). The replication role this stack creates can read every bucket with that prefix. `tfstate-<account-id>` is a fine name.
 
 Do not enable object lock. Terraform's lock file (`use_lockfile`) has to be created and deleted. A governance lock on the state bucket turns a stuck lock into a recovery incident. Versioning is what protects you from a bad write.
 
@@ -211,7 +211,7 @@ Replace the two variables and run this from a principal that is allowed to admin
 ```bash
 export AWS_REGION=us-east-1
 export ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
-export BUCKET="itachi-tfstate-${ACCOUNT_ID}"
+export BUCKET="tfstate-${ACCOUNT_ID}"
 
 KEY_ID="$(aws kms create-key \
   --description "Itachi Terraform state" \
@@ -297,7 +297,7 @@ This state creates one of each. A second create fails, usually with an error tha
 | IAM account password policy | Same. |
 | SSM document `SSM-SessionManagerRunShell` | Often already present once someone opens Session Manager in the console. If apply says the document exists, import it in both Regions. |
 
-CloudTrail is not on that list. An organization trail in the log archive account and the workload trail `enytc-management` are supposed to both exist. Do not pre-create a trail of that name in the workload account.
+CloudTrail is not on that list. An organization trail in the log archive account and the workload trail `<name_prefix>-management` (default `itachi-management`) are supposed to both exist. Do not pre-create a trail of that name in the workload account.
 
 ## 8. GitHub OIDC and the terraform role
 
@@ -350,7 +350,7 @@ The first apply is from a laptop, with Identity Center credentials, not from CI.
 
 Request a public ACM certificate in `us-east-1` and another in `us-west-2` for the names the proxy will present. Certificates are regional. The east ARN does not attach to the west load balancer. Wait until both are `ISSUED`. Pending validation fails the listener creation in a way that looks like a Terraform timeout.
 
-Validate with DNS at the public DNS host. The private zone `enytc.network` is created by this stack and is the wrong place for ACM validation records.
+Validate with DNS at the public DNS host. The private zone (`private_zone_name`, default `itachi.network`) is created by this stack and is the wrong place for ACM validation records.
 
 The reference puts a proxy (Cloudflare, or anything that publishes its egress ranges) in front of the ALB:
 
@@ -393,7 +393,7 @@ A new bootstrap script is a new image. User data only selects ARNs and flags.
 
 ## What this stack will set for you
 
-Once the apply runs in the workload account, you do not also click these on: S3 public access block, default EBS encryption, the IAM password policy, CloudTrail `enytc-management`, Config and its rules, GuardDuty and the four features, Security Hub and the three standards, the alarm topics, AWS Backup, and the Session Manager document. If a click-ops version already exists, import it or remove it before apply. Do not import it and also let Terraform create a second one.
+Once the apply runs in the workload account, you do not also click these on: S3 public access block, default EBS encryption, the IAM password policy, CloudTrail `<name_prefix>-management` (default `itachi-management`), Config and its rules, GuardDuty and the four features, Security Hub and the three standards, the alarm topics, AWS Backup, and the Session Manager document. If a click-ops version already exists, import it or remove it before apply. Do not import it and also let Terraform create a second one.
 
 ## What remains a program, not a module
 

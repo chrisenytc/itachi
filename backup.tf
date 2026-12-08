@@ -17,13 +17,13 @@
 # to the raft bucket, which has its own object lock and replication.
 
 resource "aws_backup_vault" "primary" {
-  name        = "enytc-use1"
+  name        = "${var.name_prefix}-use1"
   kms_key_arn = module.kms_data_use1.arn
 }
 
 resource "aws_backup_vault" "secondary" {
   provider    = aws.west
-  name        = "enytc-usw2"
+  name        = "${var.name_prefix}-usw2"
   kms_key_arn = module.kms_data_usw2.arn
 }
 
@@ -41,7 +41,7 @@ resource "aws_backup_vault_lock_configuration" "secondary" {
 }
 
 resource "aws_iam_role" "backup" {
-  name = "enytc-backup"
+  name = "${var.name_prefix}-backup"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -64,7 +64,7 @@ resource "aws_iam_role_policy_attachment" "backup_restore" {
 }
 
 resource "aws_backup_plan" "primary" {
-  name = "enytc-use1"
+  name = "${var.name_prefix}-use1"
 
   rule {
     rule_name         = "daily"
@@ -109,7 +109,7 @@ resource "aws_backup_plan" "primary" {
 
 resource "aws_backup_plan" "secondary" {
   provider = aws.west
-  name     = "enytc-usw2"
+  name     = "${var.name_prefix}-usw2"
 
   rule {
     rule_name         = "daily"

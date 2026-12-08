@@ -3,8 +3,14 @@
 # Consul no longer listens on plaintext 8500, and Vault and Nomad require TLS.
 # Waypoint is not part of this platform.
 
+variable "name_prefix" {
+  type        = string
+  default     = "itachi"
+  description = "Must match the platform name_prefix. Datacenters are <prefix>-dc1 and <prefix>-dc2."
+}
+
 job "internal-ui" {
-  datacenters = ["enytc-dc1", "enytc-dc2"]
+  datacenters = ["${var.name_prefix}-dc1", "${var.name_prefix}-dc2"]
   type        = "system"
 
   constraint {

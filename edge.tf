@@ -3,11 +3,12 @@
 # =============================================================================
 # Two calls, two providers. See modules/edge. The internal cluster load
 # balancer is created only by the primary call. DNS for
-# boundary-cluster.enytc.network is in dns.tf and points at that load balancer.
+# boundary-cluster.<private_zone_name> is in dns.tf and points at that load balancer.
 
 module "edge_primary" {
   source = "./modules/edge"
 
+  name_prefix                        = var.name_prefix
   name                               = "use1"
   vpc_id                             = module.network_primary.vpc_id
   public_subnet_ids                  = module.network_primary.public_subnet_ids
@@ -22,7 +23,8 @@ module "edge_primary" {
 }
 
 module "edge_secondary" {
-  source = "./modules/edge"
+  source      = "./modules/edge"
+  name_prefix = var.name_prefix
   providers = {
     aws = aws.west
   }

@@ -14,11 +14,14 @@
 #
 # Re-running this script creates a new version and rotates the CA. Existing
 # nodes keep the old CA until they renew. Plan a roll after a rotation.
+#
+# NAME_PREFIX must match the platform name_prefix. The default is itachi.
 
 set -euo pipefail
 umask 077
 
 REGION="${AWS_REGION:-us-east-1}"
+PREFIX="${NAME_PREFIX:-itachi}"
 WORKDIR="$(mktemp -d)"
 trap 'rm -rf "$WORKDIR"' EXIT
 
@@ -29,7 +32,7 @@ openssl req -x509 -newkey rsa:4096 -nodes \
   -keyout "$WORKDIR/ca-key.pem" \
   -out "$WORKDIR/ca.pem" \
   -days 3650 \
-  -subj "/CN=enytc-consul-ca"
+  -subj "/CN=${PREFIX}-consul-ca"
 
 jq -n \
   --arg gossip "$GOSSIP" \
@@ -47,14 +50,14 @@ jq -n \
 
 aws secretsmanager put-secret-value \
   --region "$REGION" \
-  --secret-id enytc/consul/server \
+  --secret-id "${PREFIX}/consul/server" \
   --secret-string "file://$WORKDIR/server.json"
 
 aws secretsmanager put-secret-value \
   --region "$REGION" \
-  --secret-id enytc/consul/client \
+  --secret-id "${PREFIX}/consul/client" \
   --secret-string "file://$WORKDIR/client.json"
 
 echo "Consul server and client secrets have a new version in ${REGION}. The replica receives it. Roll the Auto Scaling groups so nodes pick it up."
 echo "Registry credentials are separate. When you have them:"
-echo "  aws secretsmanager put-secret-value --secret-id enytc/registry --secret-string '{\"username\":\"...\",\"password\":\"...\",\"registry\":\"ghcr.io\"}'"
+echo "  aws secretsmanager put-secret-value --secret-id ${PREFIX}/registry --secret-string '{\"username\":\"...\",\"password\":\"...\",\"registry\":\"ghcr.io\"}'"

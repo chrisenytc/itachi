@@ -24,7 +24,7 @@ Do not describe the result as active-active. Aurora is a writer in `us-east-1` a
 - `0.0.0.0/0` and `::/0` stay refused unless `allow_unrestricted_ingress` is explicitly set. Do not set it as part of a fix.
 - ELB access-log buckets stay on SSE-S3. Other buckets use a regional customer-managed key.
 - S3 replication does not copy delete markers, and KMS replicas keep `replica_kms_key_id`.
-- The state bucket name must not match `enytc-*`. Do not add object lock to a state bucket.
+- The state bucket name must not start with `name_prefix` followed by a hyphen (default `itachi-`). Do not add object lock to a state bucket.
 - Object lock cannot be turned on later without replacing the bucket. Do not "fix" governance mode into compliance mode. Setting `changeable_for_days` on the backup vault lock starts a clock that ends in a lock root cannot remove.
 - AMI ids passed in variables are `us-east-1` ids. The west copy is `aws_ami_copy`.
 - Bootstrap script changes require a new Packer image. Say so in the pull request. Do not assume user data can grow new behavior.

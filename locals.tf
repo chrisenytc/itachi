@@ -31,32 +31,34 @@ locals {
   # values; 2557 days is the seven-year step.
   audit_retention_days = 2555
 
-  cloudtrail_name = "enytc-management"
-  nomad_issuer    = "https://nomad.enytc.internal"
+  # Same string as the trail bucket policy. Derived once so a rename
+  # cannot update the trail and leave the policy matching the old name.
+  cloudtrail_name = "${var.name_prefix}-management"
+  nomad_issuer    = var.nomad_issuer
 
   # Operators set boundary_api_hostname to the public name they put in DNS
   # in front of the Boundary load balancer. The default only resolves inside
   # the VPCs. The name is a certificate SAN, so changing it rolls servers.
-  boundary_api_hostname = var.boundary_api_hostname != "" ? var.boundary_api_hostname : "boundary.enytc.network"
+  boundary_api_hostname = var.boundary_api_hostname != "" ? var.boundary_api_hostname : "boundary.${var.private_zone_name}"
 
-  # Stable names. The bootstrap and the CloudWatch agent both use these, and
-  # the instance role is scoped to these ARNs. Renaming a group orphans the
-  # streams the agent is already writing.
+  # The instance role is scoped to these ARNs. The agent on the node writes
+  # to the same paths, using NAME_PREFIX from user data. A prefix other than
+  # the one baked into an older AMI orphans the streams.
   log_groups = {
     use1 = {
-      vault      = "/enytc/use1/vault"
-      consul     = "/enytc/use1/consul"
-      nomad      = "/enytc/use1/nomad"
-      boundary   = "/enytc/use1/boundary"
-      sessions   = "/enytc/use1/sessions"
-      cloudtrail = "/enytc/use1/cloudtrail"
+      vault      = "/${var.name_prefix}/use1/vault"
+      consul     = "/${var.name_prefix}/use1/consul"
+      nomad      = "/${var.name_prefix}/use1/nomad"
+      boundary   = "/${var.name_prefix}/use1/boundary"
+      sessions   = "/${var.name_prefix}/use1/sessions"
+      cloudtrail = "/${var.name_prefix}/use1/cloudtrail"
     }
     usw2 = {
-      vault    = "/enytc/usw2/vault"
-      consul   = "/enytc/usw2/consul"
-      nomad    = "/enytc/usw2/nomad"
-      boundary = "/enytc/usw2/boundary"
-      sessions = "/enytc/usw2/sessions"
+      vault    = "/${var.name_prefix}/usw2/vault"
+      consul   = "/${var.name_prefix}/usw2/consul"
+      nomad    = "/${var.name_prefix}/usw2/nomad"
+      boundary = "/${var.name_prefix}/usw2/boundary"
+      sessions = "/${var.name_prefix}/usw2/sessions"
     }
   }
 }

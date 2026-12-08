@@ -6,7 +6,7 @@
 # without a dependency cycle, so the logging resources live here.
 #
 # Replication does not copy delete markers. Emptying a bucket in one Region
-# must not empty the copy. The IAM role matches arn:aws:s3:::enytc-* rather
+# must not empty the copy. The IAM role matches arn:aws:s3:::${var.name_prefix}-* rather
 # than each bucket ARN: the names are assigned at apply, and referencing
 # them from both the role and the replication configuration is a cycle.
 # Do not create unrelated buckets with that prefix in this account; the
@@ -18,7 +18,7 @@
 # encrypted a us-west-2 bucket with a us-east-1 key, which cannot work.
 
 resource "aws_iam_role" "replication" {
-  name = "enytc-s3-replication"
+  name = "${var.name_prefix}-s3-replication"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -45,7 +45,7 @@ resource "aws_iam_role_policy" "replication" {
           "s3:GetReplicationConfiguration",
           "s3:ListBucket",
         ]
-        Resource = "arn:aws:s3:::enytc-*"
+        Resource = "arn:aws:s3:::${var.name_prefix}-*"
       },
       {
         Effect = "Allow"
@@ -54,7 +54,7 @@ resource "aws_iam_role_policy" "replication" {
           "s3:GetObjectVersionAcl",
           "s3:GetObjectVersionTagging",
         ]
-        Resource = "arn:aws:s3:::enytc-*/*"
+        Resource = "arn:aws:s3:::${var.name_prefix}-*/*"
       },
       {
         Effect = "Allow"
@@ -62,7 +62,7 @@ resource "aws_iam_role_policy" "replication" {
           "s3:ReplicateObject",
           "s3:ReplicateTags",
         ]
-        Resource = "arn:aws:s3:::enytc-*/*"
+        Resource = "arn:aws:s3:::${var.name_prefix}-*/*"
       },
       {
         Effect = "Allow"
@@ -96,14 +96,14 @@ resource "aws_iam_role_policy" "replication" {
 
 module "access_use1" {
   source                     = "./modules/s3_bucket"
-  name_prefix                = "enytc-access-use1-"
+  name_prefix                = "${var.name_prefix}-access-use1-"
   expiration_days            = local.audit_retention_days
   receive_server_access_logs = true
 }
 
 module "access_terminal_use1" {
   source                     = "./modules/s3_bucket"
-  name_prefix                = "enytc-access-term-use1-"
+  name_prefix                = "${var.name_prefix}-access-term-use1-"
   expiration_days            = local.audit_retention_days
   receive_server_access_logs = true
 }
@@ -114,7 +114,7 @@ module "access_usw2" {
     aws = aws.west
   }
 
-  name_prefix                = "enytc-access-usw2-"
+  name_prefix                = "${var.name_prefix}-access-usw2-"
   expiration_days            = local.audit_retention_days
   receive_server_access_logs = true
 }
@@ -125,7 +125,7 @@ module "access_terminal_usw2" {
     aws = aws.west
   }
 
-  name_prefix                = "enytc-access-term-usw2-"
+  name_prefix                = "${var.name_prefix}-access-term-usw2-"
   expiration_days            = local.audit_retention_days
   receive_server_access_logs = true
 }
@@ -158,7 +158,7 @@ resource "aws_s3_bucket_logging" "access_terminal_usw2" {
 
 module "cloudtrail" {
   source                = "./modules/s3_bucket"
-  name_prefix           = "enytc-cloudtrail-"
+  name_prefix           = "${var.name_prefix}-cloudtrail-"
   kms_key_arn           = module.kms_audit_use1.arn
   access_log_bucket_id  = module.access_use1.id
   expiration_days       = local.audit_retention_days
@@ -178,7 +178,7 @@ module "cloudtrail_replica" {
     aws = aws.west
   }
 
-  name_prefix                  = "enytc-cloudtrail-rep-"
+  name_prefix                  = "${var.name_prefix}-cloudtrail-rep-"
   kms_key_arn                  = module.kms_audit_usw2.arn
   access_log_bucket_id         = module.access_usw2.id
   expiration_days              = local.audit_retention_days
@@ -188,7 +188,7 @@ module "cloudtrail_replica" {
 
 module "config_use1" {
   source               = "./modules/s3_bucket"
-  name_prefix          = "enytc-config-use1-"
+  name_prefix          = "${var.name_prefix}-config-use1-"
   kms_key_arn          = module.kms_audit_use1.arn
   access_log_bucket_id = module.access_use1.id
   expiration_days      = local.audit_retention_days
@@ -208,7 +208,7 @@ module "config_use1_replica" {
     aws = aws.west
   }
 
-  name_prefix                  = "enytc-config-use1-rep-"
+  name_prefix                  = "${var.name_prefix}-config-use1-rep-"
   kms_key_arn                  = module.kms_audit_usw2.arn
   access_log_bucket_id         = module.access_usw2.id
   expiration_days              = local.audit_retention_days
@@ -222,7 +222,7 @@ module "config_usw2" {
     aws = aws.west
   }
 
-  name_prefix          = "enytc-config-usw2-"
+  name_prefix          = "${var.name_prefix}-config-usw2-"
   kms_key_arn          = module.kms_audit_usw2.arn
   access_log_bucket_id = module.access_usw2.id
   expiration_days      = local.audit_retention_days
@@ -238,7 +238,7 @@ module "config_usw2" {
 
 module "config_usw2_replica" {
   source                       = "./modules/s3_bucket"
-  name_prefix                  = "enytc-config-usw2-rep-"
+  name_prefix                  = "${var.name_prefix}-config-usw2-rep-"
   kms_key_arn                  = module.kms_audit_use1.arn
   access_log_bucket_id         = module.access_use1.id
   expiration_days              = local.audit_retention_days
@@ -248,7 +248,7 @@ module "config_usw2_replica" {
 
 module "flow_use1" {
   source               = "./modules/s3_bucket"
-  name_prefix          = "enytc-flow-use1-"
+  name_prefix          = "${var.name_prefix}-flow-use1-"
   kms_key_arn          = module.kms_audit_use1.arn
   access_log_bucket_id = module.access_use1.id
   expiration_days      = local.audit_retention_days
@@ -268,7 +268,7 @@ module "flow_use1_replica" {
     aws = aws.west
   }
 
-  name_prefix                  = "enytc-flow-use1-rep-"
+  name_prefix                  = "${var.name_prefix}-flow-use1-rep-"
   kms_key_arn                  = module.kms_audit_usw2.arn
   access_log_bucket_id         = module.access_usw2.id
   expiration_days              = local.audit_retention_days
@@ -282,7 +282,7 @@ module "flow_usw2" {
     aws = aws.west
   }
 
-  name_prefix          = "enytc-flow-usw2-"
+  name_prefix          = "${var.name_prefix}-flow-usw2-"
   kms_key_arn          = module.kms_audit_usw2.arn
   access_log_bucket_id = module.access_usw2.id
   expiration_days      = local.audit_retention_days
@@ -298,7 +298,7 @@ module "flow_usw2" {
 
 module "flow_usw2_replica" {
   source                       = "./modules/s3_bucket"
-  name_prefix                  = "enytc-flow-usw2-rep-"
+  name_prefix                  = "${var.name_prefix}-flow-usw2-rep-"
   kms_key_arn                  = module.kms_audit_use1.arn
   access_log_bucket_id         = module.access_use1.id
   expiration_days              = local.audit_retention_days
@@ -308,7 +308,7 @@ module "flow_usw2_replica" {
 
 module "elb_use1" {
   source               = "./modules/s3_bucket"
-  name_prefix          = "enytc-elb-use1-"
+  name_prefix          = "${var.name_prefix}-elb-use1-"
   access_log_bucket_id = module.access_use1.id
   expiration_days      = local.audit_retention_days
   object_lock          = true
@@ -326,7 +326,7 @@ module "elb_use1_replica" {
     aws = aws.west
   }
 
-  name_prefix                  = "enytc-elb-use1-rep-"
+  name_prefix                  = "${var.name_prefix}-elb-use1-rep-"
   access_log_bucket_id         = module.access_usw2.id
   expiration_days              = local.audit_retention_days
   object_lock                  = true
@@ -339,7 +339,7 @@ module "elb_usw2" {
     aws = aws.west
   }
 
-  name_prefix          = "enytc-elb-usw2-"
+  name_prefix          = "${var.name_prefix}-elb-usw2-"
   access_log_bucket_id = module.access_usw2.id
   expiration_days      = local.audit_retention_days
   object_lock          = true
@@ -353,7 +353,7 @@ module "elb_usw2" {
 
 module "elb_usw2_replica" {
   source                       = "./modules/s3_bucket"
-  name_prefix                  = "enytc-elb-usw2-rep-"
+  name_prefix                  = "${var.name_prefix}-elb-usw2-rep-"
   access_log_bucket_id         = module.access_use1.id
   expiration_days              = local.audit_retention_days
   object_lock                  = true
@@ -362,7 +362,7 @@ module "elb_usw2_replica" {
 
 module "raft" {
   source               = "./modules/s3_bucket"
-  name_prefix          = "enytc-raft-"
+  name_prefix          = "${var.name_prefix}-raft-"
   kms_key_arn          = module.kms_data_use1.arn
   access_log_bucket_id = module.access_use1.id
   expiration_days      = local.audit_retention_days
@@ -381,7 +381,7 @@ module "raft_replica" {
     aws = aws.west
   }
 
-  name_prefix                  = "enytc-raft-rep-"
+  name_prefix                  = "${var.name_prefix}-raft-rep-"
   kms_key_arn                  = module.kms_data_usw2.arn
   access_log_bucket_id         = module.access_usw2.id
   expiration_days              = local.audit_retention_days

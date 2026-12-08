@@ -17,7 +17,7 @@ variable "region" {
 # SOURCE: AWS EC2 EBS
 # ==============================================================================
 source "amazon-ebs" "server" {
-  ami_name      = "enytc-hashistack-server-{{timestamp}}"
+  ami_name      = "itachi-hashistack-server-{{timestamp}}"
   instance_type = "t4g.small"
   region        = var.region
   ssh_username  = "ec2-user"

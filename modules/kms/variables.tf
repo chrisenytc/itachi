@@ -19,6 +19,12 @@
 # (new volume, new bucket encryption, new database). Plan that as a
 # migration, not an in-place edit.
 
+variable "name_prefix" {
+  type        = string
+  description = "Prefix for the key alias. The root module passes name_prefix."
+  default     = "itachi"
+}
+
 variable "name" {
   type        = string
   description = "Short name used in the alias and tags. Example: audit-use1."

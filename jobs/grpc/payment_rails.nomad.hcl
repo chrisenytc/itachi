@@ -1,13 +1,25 @@
 # ==============================================================================
-# ENYTC INFRASTRUCTURE PRODUCTION - PAYMENT RAILS GRPC MICROSERVICE
+# ITACHI INFRASTRUCTURE PRODUCTION - PAYMENT RAILS GRPC MICROSERVICE
 # ==============================================================================
 # Bridge layer for stablecoin rail integrations. Completely isolated off the
 # public network and constrained exclusively to internal Service Mesh routing.
 # ==============================================================================
 
+variable "name_prefix" {
+  type        = string
+  default     = "itachi"
+  description = "Must match the platform name_prefix. Datacenters are <prefix>-dc1 and <prefix>-dc2."
+}
+
+variable "image" {
+  type        = string
+  default     = "ghcr.io/chrisenytc/amaterasu:latest"
+  description = "Container image. Pull credentials are written into containerd at boot from the registry secret. This block does not expand a token."
+}
+
 job "grpc-payment-rails-service" {
   region      = "global"
-  datacenters = ["enytc-dc1", "enytc-dc2"]
+  datacenters = ["${var.name_prefix}-dc1", "${var.name_prefix}-dc2"]
   type        = "service"
 
   # Not the public edge. This job is the reason the payment pool exists.
@@ -27,7 +39,7 @@ job "grpc-payment-rails-service" {
 
     # Authorizes exactly matching the strict payment_rails vault bound claim
     vault {
-      policies = ["itachi-grpc-payment-rails"]
+      policies = ["${var.name_prefix}-grpc-payment-rails"]
       role     = "grpc-payment-rails-service"
     }
 
@@ -44,7 +56,7 @@ job "grpc-payment-rails-service" {
       driver = "containerd-driver"
 
       config {
-        image           = "ghcr.io/enytc/amaterasu:latest"
+        image           = var.image
         user            = "nonroot:nonroot"
         readonly_rootfs = true
         ports = ["grpc"]
@@ -52,7 +64,7 @@ job "grpc-payment-rails-service" {
 
       template {
         data = <<EOF
-{{ with secret "secret/data/itachi/grpc/payment-rails" }}
+{{ with secret "secret/data/${var.name_prefix}/grpc/payment-rails" }}
 STABLECOIN_RAILS_API_KEY="{{ .Data.data.api_key }}"
 STABLECOIN_RAILS_WEBHOOK_SECRET="{{ .Data.data.webhook_secret }}"
 {{ end }}

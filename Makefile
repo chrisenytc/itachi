@@ -1,5 +1,5 @@
 # ==============================================================================
-# ENYTC INFRASTRUCTURE PRODUCTION - BOUNDARY COMMANDS
+# ITACHI INFRASTRUCTURE PRODUCTION - BOUNDARY COMMANDS
 # ==============================================================================
 # This Makefile acts as a simplified wrapper around the HashiCorp Boundary CLI.
 # Given the Zero-Trust architecture of the Itachi infrastructure, direct access
@@ -35,7 +35,7 @@ HOST_ID ?= ""
 .PHONY: help ssh uis
 
 help:
-	@echo "Enytc Boundary Interaction Wrapper"
+	@echo "Itachi Boundary Interaction Wrapper"
 	@echo "=================================="
 	@echo "Usage:"
 	@echo "  make ssh [USER=<username>] [HOST_ID=<host-id>] - Tunnel an SSH session into an EC2 instance."

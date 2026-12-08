@@ -8,7 +8,7 @@
 # The JWKS URL is the Nomad process on the same node as Vault. The CA is the
 # operator-supplied PEM, so Vault checks the certificate instead of skipping
 # verification. bound_issuer must match the oidc_issuer in the server
-# bootstrap, which is https://nomad.enytc.internal.
+# bootstrap, which is var.nomad_issuer (the platform nomad_issuer).
 #
 # Payment tokens live 15 minutes. The others live one hour. Shorter is safer
 # and more disruptive; change token_ttl in the role, not by editing the job.
@@ -44,35 +44,35 @@ resource "vault_audit" "file" {
 locals {
   jobs = {
     "graphql-gateway" = {
-      policy = "itachi-graphql"
+      policy = "${var.name_prefix}-graphql"
       ttl    = 3600
       paths = [
-        "secret/data/itachi/graphql",
+        "secret/data/${var.name_prefix}/graphql",
         "database/creds/graphql-gateway",
       ]
     }
     "webhooks-gateway" = {
-      policy = "itachi-webhooks"
+      policy = "${var.name_prefix}-webhooks"
       ttl    = 3600
       paths = [
-        "secret/data/itachi/webhooks",
+        "secret/data/${var.name_prefix}/webhooks",
         "database/creds/webhooks-gateway",
       ]
     }
     "grpc-auth-service" = {
-      policy = "itachi-grpc-auth"
+      policy = "${var.name_prefix}-grpc-auth"
       ttl    = 3600
-      paths  = ["secret/data/itachi/grpc/auth"]
+      paths  = ["secret/data/${var.name_prefix}/grpc/auth"]
     }
     "grpc-wallet-service" = {
-      policy = "itachi-grpc-wallet"
+      policy = "${var.name_prefix}-grpc-wallet"
       ttl    = 3600
-      paths  = ["secret/data/itachi/grpc/wallet"]
+      paths  = ["secret/data/${var.name_prefix}/grpc/wallet"]
     }
     "grpc-payment-rails-service" = {
-      policy = "itachi-grpc-payment-rails"
+      policy = "${var.name_prefix}-grpc-payment-rails"
       ttl    = 900
-      paths  = ["secret/data/itachi/grpc/payment-rails"]
+      paths  = ["secret/data/${var.name_prefix}/grpc/payment-rails"]
     }
   }
 }
@@ -96,7 +96,7 @@ resource "vault_jwt_auth_backend" "nomad" {
   path         = "jwt-nomad"
   jwks_url     = "https://127.0.0.1:4646/.well-known/jwks.json"
   jwks_ca_pem  = var.nomad_jwks_ca_pem
-  bound_issuer = "https://nomad.enytc.internal"
+  bound_issuer = var.nomad_issuer
   description  = "Nomad workload identity. The issuer is the server block oidc_issuer."
 }
 
@@ -232,14 +232,14 @@ resource "consul_config_entry" "graphql_to_grpc" {
 
 resource "boundary_scope" "org" {
   scope_id                 = "global"
-  name                     = "enytc"
+  name                     = var.name_prefix
   auto_create_admin_role   = true
   auto_create_default_role = true
 }
 
 resource "boundary_scope" "project" {
   scope_id                 = boundary_scope.org.id
-  name                     = "itachi"
+  name                     = var.name_prefix
   auto_create_admin_role   = true
   auto_create_default_role = true
 }

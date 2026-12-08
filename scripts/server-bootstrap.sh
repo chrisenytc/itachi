@@ -3,7 +3,7 @@
 # Control plane bootstrap
 # =============================================================================
 # Baked into the server AMI and started from user data. User data writes
-# /etc/enytc/bootstrap.env and execs this file. The env file has ARNs and
+# /etc/itachi/bootstrap.env and execs this file. The env file has ARNs and
 # flags, never secret values. This script reads Secrets Manager with the
 # instance role.
 #
@@ -35,16 +35,18 @@ if [[ "$(id -u)" -ne 0 ]]; then
 fi
 
 # shellcheck disable=SC1091
-source /etc/enytc/bootstrap.env
+source /etc/itachi/bootstrap.env
+# Log group names follow the platform name_prefix. Older user data omits it.
+NAME_PREFIX="${NAME_PREFIX:-itachi}"
 
-install -d -m 0700 /etc/enytc /opt/enytc /var/log/vault
+install -d -m 0700 /etc/itachi /opt/itachi /var/log/vault
 touch /var/log/vault/audit.log
 chmod 0600 /var/log/vault/audit.log
 
-getent group enytc-tls >/dev/null || groupadd --system enytc-tls
+getent group itachi-tls >/dev/null || groupadd --system itachi-tls
 for account in consul vault nomad boundary; do
   if id "$account" >/dev/null 2>&1; then
-    usermod -aG enytc-tls "$account"
+    usermod -aG itachi-tls "$account"
   fi
 done
 
@@ -59,7 +61,7 @@ SECRET_JSON="$(aws secretsmanager get-secret-value \
   --query SecretString \
   --output text)"
 
-install -d -m 0750 -o root -g enytc-tls /opt/consul/tls /opt/vault /opt/nomad /etc/consul.d /etc/vault.d /etc/nomad.d /etc/boundary.d
+install -d -m 0750 -o root -g itachi-tls /opt/consul/tls /opt/vault /opt/nomad /etc/consul.d /etc/vault.d /etc/nomad.d /etc/boundary.d
 install -d -m 0700 -o consul -g consul /opt/consul
 install -d -m 0700 -o vault -g vault /opt/vault/data
 install -d -m 0700 -o nomad -g nomad /opt/nomad/data
@@ -73,11 +75,11 @@ unset SECRET_JSON
 
 chown root:root /opt/consul/tls/ca-key.pem
 chmod 0600 /opt/consul/tls/ca-key.pem
-chown root:enytc-tls /opt/consul/tls/ca.pem
+chown root:itachi-tls /opt/consul/tls/ca.pem
 chmod 0640 /opt/consul/tls/ca.pem
 
 issue_node_cert() {
-  local cnf="/opt/enytc/node.cnf"
+  local cnf="/opt/itachi/node.cnf"
   cat >"$cnf" <<EOF
 [req]
 distinguished_name = dn
@@ -92,14 +94,14 @@ basicConstraints = CA:FALSE
 keyUsage = digitalSignature, keyEncipherment
 EOF
   openssl genrsa -out /opt/consul/tls/node-key.pem 2048
-  openssl req -new -key /opt/consul/tls/node-key.pem -out /opt/enytc/node.csr -config "$cnf"
-  openssl x509 -req -in /opt/enytc/node.csr \
+  openssl req -new -key /opt/consul/tls/node-key.pem -out /opt/itachi/node.csr -config "$cnf"
+  openssl x509 -req -in /opt/itachi/node.csr \
     -CA /opt/consul/tls/ca.pem -CAkey /opt/consul/tls/ca-key.pem -CAcreateserial \
     -out /opt/consul/tls/node.pem -days 90 \
     -extfile "$cnf" -extensions v3
-  chown root:enytc-tls /opt/consul/tls/node.pem /opt/consul/tls/node-key.pem
+  chown root:itachi-tls /opt/consul/tls/node.pem /opt/consul/tls/node-key.pem
   chmod 0640 /opt/consul/tls/node.pem /opt/consul/tls/node-key.pem
-  rm -f /opt/enytc/node.csr
+  rm -f /opt/itachi/node.csr
 }
 
 issue_node_cert
@@ -268,7 +270,7 @@ port = secret.get("port", 5432)
 name = secret.get("dbname", "boundary")
 url = (
     f"postgresql://{user}:{password}@{host}:{port}/{name}"
-    "?sslmode=verify-full&sslrootcert=/opt/enytc/rds-global-bundle.pem"
+    "?sslmode=verify-full&sslrootcert=/opt/itachi/rds-global-bundle.pem"
 )
 local_ip = os.environ["LOCAL_IP"]
 region = os.environ["AWS_REGION"]
@@ -339,13 +341,13 @@ PY
   systemctl restart boundary || true
 fi
 
-cat >/usr/local/sbin/enytc-renew-cert.sh <<'EOF'
+cat >/usr/local/sbin/itachi-renew-cert.sh <<'EOF'
 #!/bin/bash
 # Re-reads the CA from Secrets Manager and replaces the node certificate.
 # Invoked weekly. A failure leaves the current cert in place.
 set -euo pipefail
 umask 077
-source /etc/enytc/bootstrap.env
+source /etc/itachi/bootstrap.env
 IMDS_TOKEN="$(curl -fsS -X PUT "http://169.254.169.254/latest/api/token" -H "X-aws-ec2-metadata-token-ttl-seconds: 60")"
 LOCAL_IP="$(curl -fsS -H "X-aws-ec2-metadata-token: ${IMDS_TOKEN}" http://169.254.169.254/latest/meta-data/local-ipv4)"
 SECRET_JSON="$(aws secretsmanager get-secret-value --region "$AWS_REGION" --secret-id "$CONSUL_SECRET_ARN" --query SecretString --output text)"
@@ -354,12 +356,12 @@ jq -r '.ca_key' <<<"$SECRET_JSON" >/opt/consul/tls/ca-key.pem
 unset SECRET_JSON
 chmod 0600 /opt/consul/tls/ca-key.pem
 chmod 0640 /opt/consul/tls/ca.pem
-chown root:enytc-tls /opt/consul/tls/ca.pem
+chown root:itachi-tls /opt/consul/tls/ca.pem
 # The function lives in the bootstrap. Re-exec the issuer by extracting is
 # fragile, so this timer calls the bootstrap's cert path via a marker.
 /usr/local/sbin/server-bootstrap.sh --renew-only
 EOF
-chmod 0700 /usr/local/sbin/enytc-renew-cert.sh
+chmod 0700 /usr/local/sbin/itachi-renew-cert.sh
 
 # --renew-only is handled before services restart. The block above already
 # ran issue_node_cert for a full start. A renew re-enters this script; guard
@@ -374,14 +376,14 @@ if [[ "${1:-}" == "--renew-only" ]]; then
   exit 0
 fi
 
-cat >/usr/local/sbin/enytc-raft-snapshot.sh <<'EOF'
+cat >/usr/local/sbin/itachi-raft-snapshot.sh <<'EOF'
 #!/bin/bash
 # Hourly raft snapshots. Consul can be snapshotted before ACLs exist.
 # Vault is skipped until an operator has placed a token at the path below.
 # The token is not created by Terraform and is not in user data.
 set -euo pipefail
 umask 077
-source /etc/enytc/bootstrap.env
+source /etc/itachi/bootstrap.env
 stamp="$(date -u +%Y/%m/%d/%H%M%S)"
 workdir="$(mktemp -d)"
 trap 'rm -rf "$workdir"' EXIT
@@ -405,17 +407,17 @@ if [[ -f /opt/vault/operator-token ]]; then
     --sse aws:kms --sse-kms-key-id "$RAFT_KMS_KEY_ARN" --region "$AWS_REGION"
 fi
 EOF
-chmod 0700 /usr/local/sbin/enytc-raft-snapshot.sh
+chmod 0700 /usr/local/sbin/itachi-raft-snapshot.sh
 
-cat >/etc/systemd/system/enytc-renew-cert.service <<'EOF'
+cat >/etc/systemd/system/itachi-renew-cert.service <<'EOF'
 [Unit]
 Description=Renew control plane node certificate
 [Service]
 Type=oneshot
-ExecStart=/usr/local/sbin/enytc-renew-cert.sh
+ExecStart=/usr/local/sbin/itachi-renew-cert.sh
 EOF
 
-cat >/etc/systemd/system/enytc-renew-cert.timer <<'EOF'
+cat >/etc/systemd/system/itachi-renew-cert.timer <<'EOF'
 [Unit]
 Description=Weekly control plane certificate renewal
 [Timer]
@@ -425,15 +427,15 @@ Persistent=true
 WantedBy=timers.target
 EOF
 
-cat >/etc/systemd/system/enytc-raft-snapshot.service <<'EOF'
+cat >/etc/systemd/system/itachi-raft-snapshot.service <<'EOF'
 [Unit]
 Description=Snapshot Consul and Vault raft
 [Service]
 Type=oneshot
-ExecStart=/usr/local/sbin/enytc-raft-snapshot.sh
+ExecStart=/usr/local/sbin/itachi-raft-snapshot.sh
 EOF
 
-cat >/etc/systemd/system/enytc-raft-snapshot.timer <<'EOF'
+cat >/etc/systemd/system/itachi-raft-snapshot.timer <<'EOF'
 [Unit]
 Description=Hourly raft snapshots
 [Timer]
@@ -454,10 +456,10 @@ if [[ -x /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl ]]; th
     "logs_collected": {
       "files": {
         "collect_list": [
-          {"file_path": "/var/log/vault/audit.log", "log_group_name": "/enytc/${short}/vault", "log_stream_name": "{instance_id}"},
-          {"file_path": "/var/log/consul*.log", "log_group_name": "/enytc/${short}/consul", "log_stream_name": "{instance_id}"},
-          {"file_path": "/var/log/nomad*.log", "log_group_name": "/enytc/${short}/nomad", "log_stream_name": "{instance_id}"},
-          {"file_path": "/var/log/boundary*.log", "log_group_name": "/enytc/${short}/boundary", "log_stream_name": "{instance_id}"}
+          {"file_path": "/var/log/vault/audit.log", "log_group_name": "/${NAME_PREFIX}/${short}/vault", "log_stream_name": "{instance_id}"},
+          {"file_path": "/var/log/consul*.log", "log_group_name": "/${NAME_PREFIX}/${short}/consul", "log_stream_name": "{instance_id}"},
+          {"file_path": "/var/log/nomad*.log", "log_group_name": "/${NAME_PREFIX}/${short}/nomad", "log_stream_name": "{instance_id}"},
+          {"file_path": "/var/log/boundary*.log", "log_group_name": "/${NAME_PREFIX}/${short}/boundary", "log_stream_name": "{instance_id}"}
         ]
       }
     }
@@ -469,8 +471,8 @@ EOF
 fi
 
 systemctl daemon-reload
-systemctl enable consul vault nomad enytc-renew-cert.timer enytc-raft-snapshot.timer
+systemctl enable consul vault nomad itachi-renew-cert.timer itachi-raft-snapshot.timer
 systemctl restart consul
 systemctl restart vault
 systemctl restart nomad
-systemctl start enytc-renew-cert.timer enytc-raft-snapshot.timer
+systemctl start itachi-renew-cert.timer itachi-raft-snapshot.timer

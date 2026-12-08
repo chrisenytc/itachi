@@ -34,7 +34,7 @@ locals {
 }
 
 resource "aws_lb_target_group" "app" {
-  name                 = "enytc-${var.name}-app"
+  name                 = "${var.name_prefix}-${var.name}-app"
   port                 = 8080
   protocol             = "HTTP"
   vpc_id               = var.vpc_id
@@ -54,7 +54,7 @@ resource "aws_lb_target_group" "app" {
 }
 
 resource "aws_lb_target_group" "boundary_worker" {
-  name                 = "enytc-${var.name}-bworker"
+  name                 = "${var.name_prefix}-${var.name}-bworker"
   port                 = 9202
   protocol             = "TCP"
   vpc_id               = var.vpc_id
@@ -72,7 +72,7 @@ resource "aws_lb_target_group" "boundary_worker" {
 resource "aws_lb_target_group" "boundary_api" {
   count = var.controllers ? 1 : 0
 
-  name                 = "enytc-${var.name}-bapi"
+  name                 = "${var.name_prefix}-${var.name}-bapi"
   port                 = 9200
   protocol             = "TCP"
   vpc_id               = var.vpc_id
@@ -90,7 +90,7 @@ resource "aws_lb_target_group" "boundary_api" {
 resource "aws_lb_target_group" "boundary_cluster" {
   count = var.controllers ? 1 : 0
 
-  name                 = "enytc-${var.name}-bcluster"
+  name                 = "${var.name_prefix}-${var.name}-bcluster"
   port                 = 9201
   protocol             = "TCP"
   vpc_id               = var.vpc_id
@@ -106,7 +106,7 @@ resource "aws_lb_target_group" "boundary_cluster" {
 }
 
 resource "aws_lb" "app" {
-  name                       = "enytc-${var.name}-app"
+  name                       = "${var.name_prefix}-${var.name}-app"
   load_balancer_type         = "application"
   internal                   = false
   subnets                    = var.public_subnet_ids
@@ -153,7 +153,7 @@ resource "aws_lb_listener" "app_http" {
 }
 
 resource "aws_lb" "boundary" {
-  name                             = "enytc-${var.name}-boundary"
+  name                             = "${var.name_prefix}-${var.name}-boundary"
   load_balancer_type               = "network"
   internal                         = false
   subnets                          = var.public_subnet_ids
@@ -195,7 +195,7 @@ resource "aws_lb_listener" "boundary_api" {
 resource "aws_lb" "boundary_cluster" {
   count = var.controllers ? 1 : 0
 
-  name                             = "enytc-${var.name}-bcluster"
+  name                             = "${var.name_prefix}-${var.name}-bcluster"
   load_balancer_type               = "network"
   internal                         = true
   subnets                          = var.private_subnet_ids
@@ -218,7 +218,7 @@ resource "aws_lb_listener" "boundary_cluster" {
 }
 
 resource "aws_wafv2_web_acl" "app" {
-  name  = "enytc-${var.name}-app"
+  name  = "${var.name_prefix}-${var.name}-app"
   scope = "REGIONAL"
 
   default_action {
@@ -242,7 +242,7 @@ resource "aws_wafv2_web_acl" "app" {
 
     visibility_config {
       cloudwatch_metrics_enabled = true
-      metric_name                = "enytc-${var.name}-rate"
+      metric_name                = "${var.name_prefix}-${var.name}-rate"
       sampled_requests_enabled   = true
     }
   }
@@ -266,7 +266,7 @@ resource "aws_wafv2_web_acl" "app" {
 
       visibility_config {
         cloudwatch_metrics_enabled = true
-        metric_name                = "enytc-${var.name}-${rule.key}"
+        metric_name                = "${var.name_prefix}-${var.name}-${rule.key}"
         sampled_requests_enabled   = true
       }
     }
@@ -274,20 +274,20 @@ resource "aws_wafv2_web_acl" "app" {
 
   visibility_config {
     cloudwatch_metrics_enabled = true
-    metric_name                = "enytc-${var.name}-app"
+    metric_name                = "${var.name_prefix}-${var.name}-app"
     sampled_requests_enabled   = true
   }
 }
 
 resource "aws_cloudwatch_log_group" "waf" {
   # The prefix is an AWS requirement, not a naming preference.
-  name              = "aws-waf-logs-enytc-${var.name}"
+  name              = "aws-waf-logs-${var.name_prefix}-${var.name}"
   retention_in_days = 90
   kms_key_id        = var.audit_kms_key_arn
 }
 
 resource "aws_cloudwatch_log_resource_policy" "waf" {
-  policy_name = "enytc-waf-${var.name}"
+  policy_name = "${var.name_prefix}-waf-${var.name}"
 
   policy_document = jsonencode({
     Version = "2012-10-17"

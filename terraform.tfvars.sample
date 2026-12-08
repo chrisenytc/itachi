@@ -14,9 +14,17 @@ acm_certificate_arn_west = "arn:aws:acm:us-west-2:ACCOUNT:certificate/REPLACE"
 edge_ingress_cidrs = []
 operator_cidrs     = []
 
-# Public name for the Boundary API. Empty uses boundary.enytc.network, which
-# only resolves inside the VPCs.
+# Public name for the Boundary API. Empty uses boundary.<private_zone_name>,
+# which only resolves inside the VPCs.
 boundary_api_hostname = ""
+
+# Defaults are the reference tenant. Changing name_prefix or private_zone_name
+# on an existing state replaces buckets, secrets, roles, and the hosted zone.
+# A name_prefix other than itachi needs a new AMI. Pass the same name_prefix
+# and nomad_issuer to control-plane/, and the same name_prefix to nomad job run.
+# name_prefix       = "itachi"
+# private_zone_name = "itachi.network"
+# nomad_issuer      = "https://nomad.itachi.internal"
 
 # Confirm this engine is offered in both Regions before apply.
 aurora_engine_version = "16.8"

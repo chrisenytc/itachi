@@ -18,6 +18,7 @@
 module "network_primary" {
   source = "./modules/network"
 
+  name_prefix          = var.name_prefix
   name                 = "use1"
   vpc_cidr             = local.primary_cidr
   azs                  = var.primary_azs
@@ -29,7 +30,8 @@ module "network_primary" {
 }
 
 module "network_secondary" {
-  source = "./modules/network"
+  source      = "./modules/network"
+  name_prefix = var.name_prefix
   providers = {
     aws = aws.west
   }
@@ -71,7 +73,7 @@ resource "aws_ec2_transit_gateway_vpc_attachment" "primary" {
   vpc_id             = module.network_primary.vpc_id
   dns_support        = "enable"
 
-  tags = { Name = "enytc-use1" }
+  tags = { Name = "${var.name_prefix}-use1" }
 }
 
 resource "aws_ec2_transit_gateway_vpc_attachment" "secondary" {
@@ -81,7 +83,7 @@ resource "aws_ec2_transit_gateway_vpc_attachment" "secondary" {
   vpc_id             = module.network_secondary.vpc_id
   dns_support        = "enable"
 
-  tags = { Name = "enytc-usw2" }
+  tags = { Name = "${var.name_prefix}-usw2" }
 }
 
 resource "aws_ec2_transit_gateway_peering_attachment" "regions" {
@@ -90,14 +92,14 @@ resource "aws_ec2_transit_gateway_peering_attachment" "regions" {
   peer_transit_gateway_id = aws_ec2_transit_gateway.secondary.id
   transit_gateway_id      = aws_ec2_transit_gateway.primary.id
 
-  tags = { Name = "enytc-use1-usw2" }
+  tags = { Name = "${var.name_prefix}-use1-usw2" }
 }
 
 resource "aws_ec2_transit_gateway_peering_attachment_accepter" "regions" {
   provider                      = aws.west
   transit_gateway_attachment_id = aws_ec2_transit_gateway_peering_attachment.regions.id
 
-  tags = { Name = "enytc-use1-usw2" }
+  tags = { Name = "${var.name_prefix}-use1-usw2" }
 }
 
 # Because propagation is disabled, each route table needs both the local VPC
@@ -153,6 +155,7 @@ resource "aws_route" "secondary_private_to_primary" {
 module "security_primary" {
   source = "./modules/security"
 
+  name_prefix          = var.name_prefix
   name                 = "use1"
   vpc_id               = module.network_primary.vpc_id
   vpc_cidr             = local.primary_cidr
@@ -163,7 +166,8 @@ module "security_primary" {
 }
 
 module "security_secondary" {
-  source = "./modules/security"
+  source      = "./modules/security"
+  name_prefix = var.name_prefix
   providers = {
     aws = aws.west
   }

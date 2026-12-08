@@ -1,5 +1,5 @@
 # ==============================================================================
-# ENYTC INFRASTRUCTURE PRODUCTION - HASHISTACK PACKER TEMPLATE
+# ITACHI INFRASTRUCTURE PRODUCTION - HASHISTACK PACKER TEMPLATE
 # ==============================================================================
 # Unified, deterministic Builder for the Immutable Infrastructure pipeline.
 # Compiles both 'Server' (Control Plane) and 'Client' (Data Plane) AMIs natively.
@@ -30,7 +30,7 @@ variable "ssh_cidr" {
 
 variable "ami_prefix" {
   type    = string
-  default = "enytc-hashistack"
+  default = "itachi-hashistack"
 }
 
 # ------------------------------------------------------------------------------

@@ -16,6 +16,39 @@ variable "owner" {
   default     = "platform"
 }
 
+variable "name_prefix" {
+  type        = string
+  description = "Prefix for resource names this stack creates. The replication role can read every bucket named <prefix>-*, so the Terraform state bucket must not use that prefix. Paths inside the AMI (/etc/itachi, systemd units) and the state keys (itachi/platform, itachi/control-plane) stay fixed. Changing this on an existing state replaces buckets, secrets, and roles. A value other than the default needs a new AMI: the CloudWatch agent reads NAME_PREFIX from user data."
+  default     = "itachi"
+
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9-]{0,15}$", var.name_prefix)) && !endswith(var.name_prefix, "-")
+    error_message = "name_prefix must be 1-16 characters, start with a letter, contain only lowercase letters, digits, and hyphens, and not end with a hyphen. A longer prefix overflows the 32-character load balancer name limit."
+  }
+}
+
+variable "private_zone_name" {
+  type        = string
+  description = "Private hosted zone associated with both VPCs. Workers dial boundary-cluster.<zone>:9201. When boundary_api_hostname is empty, the API record is boundary.<zone>. Changing the zone replaces it, and the API name is a certificate SAN, so it rolls servers."
+  default     = "itachi.network"
+
+  validation {
+    condition     = can(regex("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$", var.private_zone_name))
+    error_message = "private_zone_name must be a lowercase DNS name with at least two labels."
+  }
+}
+
+variable "nomad_issuer" {
+  type        = string
+  description = "OIDC issuer Nomad advertises. The control-plane Vault role binds the same value. Pass it again when you apply control-plane/. Changing it rolls servers."
+  default     = "https://nomad.itachi.internal"
+
+  validation {
+    condition     = can(regex("^https://[a-z0-9.-]+$", var.nomad_issuer))
+    error_message = "nomad_issuer must be an https URL with a hostname and no path."
+  }
+}
+
 variable "server_ami_id" {
   type        = string
   description = "us-east-1 AMI for control plane nodes."

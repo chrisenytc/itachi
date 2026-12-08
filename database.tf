@@ -24,7 +24,7 @@
 # the pin, move the parameter group family with it (derived below).
 
 resource "aws_iam_role" "rds_monitoring" {
-  name = "enytc-rds-monitoring"
+  name = "${var.name_prefix}-rds-monitoring"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -42,31 +42,31 @@ resource "aws_iam_role_policy_attachment" "rds_monitoring" {
 }
 
 resource "aws_db_subnet_group" "primary" {
-  name       = "enytc-boundary-use1"
+  name       = "${var.name_prefix}-boundary-use1"
   subnet_ids = module.network_primary.private_subnet_ids
 }
 
 resource "aws_db_subnet_group" "secondary" {
   provider   = aws.west
-  name       = "enytc-boundary-usw2"
+  name       = "${var.name_prefix}-boundary-usw2"
   subnet_ids = module.network_secondary.private_subnet_ids
 }
 
 resource "aws_cloudwatch_log_group" "aurora_primary" {
-  name              = "/aws/rds/cluster/enytc-boundary-use1/postgresql"
+  name              = "/aws/rds/cluster/${var.name_prefix}-boundary-use1/postgresql"
   retention_in_days = 90
   kms_key_id        = module.kms_audit_use1.arn
 }
 
 resource "aws_cloudwatch_log_group" "aurora_secondary" {
   provider          = aws.west
-  name              = "/aws/rds/cluster/enytc-boundary-usw2/postgresql"
+  name              = "/aws/rds/cluster/${var.name_prefix}-boundary-usw2/postgresql"
   retention_in_days = 90
   kms_key_id        = module.kms_audit_usw2.arn
 }
 
 resource "aws_rds_cluster_parameter_group" "primary" {
-  name        = "enytc-boundary-use1"
+  name        = "${var.name_prefix}-boundary-use1"
   family      = "aurora-postgresql${split(".", var.aurora_engine_version)[0]}"
   description = "Force TLS. Log connections and DDL, not every statement."
 
@@ -99,7 +99,7 @@ resource "aws_rds_cluster_parameter_group" "primary" {
 
 resource "aws_rds_cluster_parameter_group" "secondary" {
   provider    = aws.west
-  name        = "enytc-boundary-usw2"
+  name        = "${var.name_prefix}-boundary-usw2"
   family      = "aurora-postgresql${split(".", var.aurora_engine_version)[0]}"
   description = "Same posture as the writer. The reader is not a weaker copy."
 
@@ -131,7 +131,7 @@ resource "aws_rds_cluster_parameter_group" "secondary" {
 }
 
 resource "aws_rds_global_cluster" "boundary" {
-  global_cluster_identifier = "enytc-boundary"
+  global_cluster_identifier = "${var.name_prefix}-boundary"
   engine                    = "aurora-postgresql"
   engine_version            = var.aurora_engine_version
   storage_encrypted         = true
@@ -139,7 +139,7 @@ resource "aws_rds_global_cluster" "boundary" {
 }
 
 resource "aws_rds_cluster" "primary" {
-  cluster_identifier = "enytc-boundary-use1"
+  cluster_identifier = "${var.name_prefix}-boundary-use1"
   engine             = "aurora-postgresql"
   engine_version     = var.aurora_engine_version
   database_name      = "boundary"
@@ -163,7 +163,7 @@ resource "aws_rds_cluster" "primary" {
   copy_tags_to_snapshot               = true
   deletion_protection                 = true
   skip_final_snapshot                 = false
-  final_snapshot_identifier           = "enytc-boundary-use1-final"
+  final_snapshot_identifier           = "${var.name_prefix}-boundary-use1-final"
   enabled_cloudwatch_logs_exports     = ["postgresql"]
   iam_database_authentication_enabled = true
 
@@ -190,7 +190,7 @@ resource "aws_rds_cluster" "primary" {
 resource "aws_rds_cluster_instance" "primary" {
   count = 2
 
-  identifier         = "enytc-boundary-use1-${count.index}"
+  identifier         = "${var.name_prefix}-boundary-use1-${count.index}"
   cluster_identifier = aws_rds_cluster.primary.id
   instance_class     = "db.serverless"
   engine             = aws_rds_cluster.primary.engine
@@ -212,7 +212,7 @@ resource "aws_rds_cluster_instance" "primary" {
 
 resource "aws_rds_cluster" "secondary" {
   provider           = aws.west
-  cluster_identifier = "enytc-boundary-usw2"
+  cluster_identifier = "${var.name_prefix}-boundary-usw2"
   engine             = "aurora-postgresql"
   engine_version     = var.aurora_engine_version
 
@@ -230,7 +230,7 @@ resource "aws_rds_cluster" "secondary" {
   copy_tags_to_snapshot               = true
   deletion_protection                 = true
   skip_final_snapshot                 = false
-  final_snapshot_identifier           = "enytc-boundary-usw2-final"
+  final_snapshot_identifier           = "${var.name_prefix}-boundary-usw2-final"
   enabled_cloudwatch_logs_exports     = ["postgresql"]
   iam_database_authentication_enabled = true
 
@@ -266,7 +266,7 @@ resource "aws_rds_cluster_instance" "secondary" {
   provider = aws.west
   count    = 2
 
-  identifier         = "enytc-boundary-usw2-${count.index}"
+  identifier         = "${var.name_prefix}-boundary-usw2-${count.index}"
   cluster_identifier = aws_rds_cluster.secondary.id
   instance_class     = "db.serverless"
   engine             = aws_rds_cluster.secondary.engine

@@ -1,14 +1,32 @@
 # ==============================================================================
-# ENYTC INFRASTRUCTURE PRODUCTION - GRAPHQL GATEWAY
+# ITACHI INFRASTRUCTURE PRODUCTION - GRAPHQL GATEWAY
 # ==============================================================================
 # Represents the primary GraphQL edge API. Natively integrates with Consul
 # for service discovery, Traefik for L7 ingress, and Vault for dynamic Database
 # credentials, maintaining absolute Zero Trust with NO static passwords on disk.
 # ==============================================================================
 
+variable "name_prefix" {
+  type        = string
+  default     = "itachi"
+  description = "Must match the platform name_prefix. Datacenters are <prefix>-dc1 and <prefix>-dc2."
+}
+
+variable "image" {
+  type        = string
+  default     = "ghcr.io/chrisenytc/amaterasu:latest"
+  description = "Container image. Pull credentials are written into containerd at boot from the registry secret. This block does not expand a token."
+}
+
+variable "public_hostname" {
+  type        = string
+  default     = "skynet.example.com"
+  description = "Host the proxy presents. It must be a name on the ACM certificate attached to the load balancer."
+}
+
 job "graphql-gateway" {
   region      = "global"
-  datacenters = ["enytc-dc1", "enytc-dc2"]
+  datacenters = ["${var.name_prefix}-dc1", "${var.name_prefix}-dc2"]
   type        = "service"
 
   constraint {
@@ -30,7 +48,7 @@ job "graphql-gateway" {
     # One policy, named for this job. There is no shared base policy: the old
     # one granted every job both database roles and a GitHub token.
     vault {
-      policies = ["itachi-graphql"]
+      policies = ["${var.name_prefix}-graphql"]
       role     = "graphql-gateway"
     }
 
@@ -49,9 +67,9 @@ job "graphql-gateway" {
       driver = "containerd-driver"
 
       config {
-        # Pull auth is containerd's config on the node, from enytc/registry.
+        # Pull auth is containerd's config on the node, from the <name_prefix>/registry secret.
         # ${REGISTRY_TOKEN} is not expanded in this block.
-        image           = "ghcr.io/enytc/amaterasu:latest"
+        image           = var.image
         user            = "nonroot:nonroot"
         readonly_rootfs = true
         ports           = ["http"]
@@ -65,7 +83,7 @@ job "graphql-gateway" {
 {{ with secret "database/creds/graphql-gateway" }}
 DATABASE_USER="{{ .Data.username }}"
 DATABASE_PASSWORD="{{ .Data.password }}"
-{{ with nomadVar "nomad/jobs/itachi" }}
+{{ with nomadVar "nomad/jobs/${var.name_prefix}" }}
 DATABASE_HOST="{{ .database_host }}"
 DATABASE_URL="postgres://{{ $.Data.username }}:{{ $.Data.password }}@{{ .database_host }}:5432/app?sslmode=verify-full"
 {{ end }}
@@ -118,7 +136,7 @@ EOF
         # ONLY Gateways are explicitly permitted to be ingested by the Edge Ingress router
         tags = [
           "traefik.enable=true",
-          "traefik.http.routers.graphql.rule=Host(`skynet.enytc.com`) && PathPrefix(`/wealth/graphql`)"
+          "traefik.http.routers.graphql.rule=Host(`${var.public_hostname}`) && PathPrefix(`/wealth/graphql`)"
         ]
 
         check {

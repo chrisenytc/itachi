@@ -16,6 +16,12 @@
 # output, so the two network modules do not depend on each other. The Transit
 # Gateway routes are added by the root module.
 
+variable "name_prefix" {
+  type        = string
+  description = "Prefix for resource names. The root module passes name_prefix."
+  default     = "itachi"
+}
+
 variable "name" {
   type        = string
   description = "Short Region label used in names. Example: use1."

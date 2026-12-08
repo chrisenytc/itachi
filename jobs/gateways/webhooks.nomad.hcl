@@ -1,13 +1,31 @@
 # ==============================================================================
-# ENYTC INFRASTRUCTURE PRODUCTION - WEBHOOKS GATEWAY
+# ITACHI INFRASTRUCTURE PRODUCTION - WEBHOOKS GATEWAY
 # ==============================================================================
 # Handles high-throughput inbound webhooks synchronously. Securely wired to
 # Vault for strictly bounded, 1-hour database INSERT-only roles.
 # ==============================================================================
 
+variable "name_prefix" {
+  type        = string
+  default     = "itachi"
+  description = "Must match the platform name_prefix. Datacenters are <prefix>-dc1 and <prefix>-dc2."
+}
+
+variable "image" {
+  type        = string
+  default     = "ghcr.io/chrisenytc/amaterasu:latest"
+  description = "Container image. Pull credentials are written into containerd at boot from the registry secret. This block does not expand a token."
+}
+
+variable "public_hostname" {
+  type        = string
+  default     = "skynet.example.com"
+  description = "Host the proxy presents. It must be a name on the ACM certificate attached to the load balancer."
+}
+
 job "webhooks-gateway" {
   region      = "global"
-  datacenters = ["enytc-dc1", "enytc-dc2"]
+  datacenters = ["${var.name_prefix}-dc1", "${var.name_prefix}-dc2"]
   type        = "service"
 
   constraint {
@@ -26,7 +44,7 @@ job "webhooks-gateway" {
 
     # Matches the Vault Workload Identity Policy.
     vault {
-      policies = ["itachi-webhooks"]
+      policies = ["${var.name_prefix}-webhooks"]
       role     = "webhooks-gateway"
     }
 
@@ -44,7 +62,7 @@ job "webhooks-gateway" {
       driver = "containerd-driver"
 
       config {
-        image           = "ghcr.io/enytc/amaterasu:latest"
+        image           = var.image
         user            = "nonroot:nonroot"
         readonly_rootfs = true
         ports           = ["http"]
@@ -58,12 +76,12 @@ job "webhooks-gateway" {
 {{ with secret "database/creds/webhooks-gateway" }}
 DATABASE_USER="{{ .Data.username }}"
 DATABASE_PASSWORD="{{ .Data.password }}"
-{{ with nomadVar "nomad/jobs/itachi" }}
+{{ with nomadVar "nomad/jobs/${var.name_prefix}" }}
 DATABASE_HOST="{{ .database_host }}"
 DATABASE_URL="postgres://{{ $.Data.username }}:{{ $.Data.password }}@{{ .database_host }}:5432/app?sslmode=verify-full"
 {{ end }}
 {{ end }}
-{{ with secret "secret/data/itachi/webhooks" }}
+{{ with secret "secret/data/${var.name_prefix}/webhooks" }}
 WEBHOOK_SIGNING_SECRET="{{ .Data.data.webhook_signing_secret }}"
 {{ end }}
 EOF
@@ -97,7 +115,7 @@ EOF
         # ONLY Gateways are explicitly permitted to be ingested by the Edge Ingress router
         tags = [
           "traefik.enable=true",
-          "traefik.http.routers.webhooks.rule=Host(`skynet.enytc.com`) && PathPrefix(`/wealth/webhooks`)"
+          "traefik.http.routers.webhooks.rule=Host(`${var.public_hostname}`) && PathPrefix(`/wealth/webhooks`)"
         ]
 
         check {

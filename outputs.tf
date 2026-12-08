@@ -36,7 +36,7 @@ output "nat_public_ips_secondary" {
 }
 
 output "private_zone_id" {
-  description = "Private hosted zone enytc.network."
+  description = "Private hosted zone. The name is private_zone_name."
   value       = aws_route53_zone.internal.zone_id
 }
 

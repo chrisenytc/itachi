@@ -17,7 +17,7 @@
 # server certificate.
 
 resource "aws_secretsmanager_secret" "consul_server" {
-  name                    = "enytc/consul/server"
+  name                    = "${var.name_prefix}/consul/server"
   description             = "Consul gossip key, CA certificate, and CA private key. Server role only."
   kms_key_id              = module.kms_data_use1.arn
   recovery_window_in_days = 30
@@ -29,7 +29,7 @@ resource "aws_secretsmanager_secret" "consul_server" {
 }
 
 resource "aws_secretsmanager_secret" "consul_client" {
-  name                    = "enytc/consul/client"
+  name                    = "${var.name_prefix}/consul/client"
   description             = "Consul gossip key and CA certificate. No private key."
   kms_key_id              = module.kms_data_use1.arn
   recovery_window_in_days = 30
@@ -41,7 +41,7 @@ resource "aws_secretsmanager_secret" "consul_client" {
 }
 
 resource "aws_secretsmanager_secret" "registry" {
-  name                    = "enytc/registry"
+  name                    = "${var.name_prefix}/registry"
   description             = "Image registry username and password. Client roles only. Not a GitHub token for every job."
   kms_key_id              = module.kms_data_use1.arn
   recovery_window_in_days = 30

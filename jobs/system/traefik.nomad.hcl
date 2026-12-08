@@ -10,8 +10,14 @@
 # containerd on the node, written at boot from Secrets Manager, because the
 # driver config is not a template and cannot expand a secret at pull time.
 
+variable "name_prefix" {
+  type        = string
+  default     = "itachi"
+  description = "Must match the platform name_prefix. Datacenters are <prefix>-dc1 and <prefix>-dc2."
+}
+
 job "traefik" {
-  datacenters = ["enytc-dc1", "enytc-dc2"]
+  datacenters = ["${var.name_prefix}-dc1", "${var.name_prefix}-dc2"]
   type        = "system"
 
   constraint {

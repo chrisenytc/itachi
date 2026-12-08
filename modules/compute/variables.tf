@@ -22,7 +22,7 @@
 
 variable "name" {
   type        = string
-  description = "Stable Auto Scaling group name. Example: enytc-use1-servers."
+  description = "Stable Auto Scaling group name. Example: itachi-use1-servers."
 }
 
 variable "ami_id" {

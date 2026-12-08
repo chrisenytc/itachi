@@ -1,13 +1,25 @@
 # ==============================================================================
-# ENYTC INFRASTRUCTURE PRODUCTION - WALLET GRPC MICROSERVICE
+# ITACHI INFRASTRUCTURE PRODUCTION - WALLET GRPC MICROSERVICE
 # ==============================================================================
 # Centralizes all interactions with the Magic Wallet-as-a-Service APIs.
 # Vault enforces that ONLY this container can see the Wallet API recovery seeds.
 # ==============================================================================
 
+variable "name_prefix" {
+  type        = string
+  default     = "itachi"
+  description = "Must match the platform name_prefix. Datacenters are <prefix>-dc1 and <prefix>-dc2."
+}
+
+variable "image" {
+  type        = string
+  default     = "ghcr.io/chrisenytc/amaterasu:latest"
+  description = "Container image. Pull credentials are written into containerd at boot from the registry secret. This block does not expand a token."
+}
+
 job "grpc-wallet-service" {
   region      = "global"
-  datacenters = ["enytc-dc1", "enytc-dc2"]
+  datacenters = ["${var.name_prefix}-dc1", "${var.name_prefix}-dc2"]
   type        = "service"
 
   constraint {
@@ -26,7 +38,7 @@ job "grpc-wallet-service" {
 
     # Cryptographically asserts native Vault token identity exclusively to this job
     vault {
-      policies = ["itachi-grpc-wallet"]
+      policies = ["${var.name_prefix}-grpc-wallet"]
       role     = "grpc-wallet-service"
     }
 
@@ -44,7 +56,7 @@ job "grpc-wallet-service" {
       driver = "containerd-driver"
 
       config {
-        image           = "ghcr.io/enytc/amaterasu:latest"
+        image           = var.image
         user            = "nonroot:nonroot"
         readonly_rootfs = true
         ports = ["grpc"]
@@ -52,7 +64,7 @@ job "grpc-wallet-service" {
 
       template {
         data = <<EOF
-{{ with secret "secret/data/itachi/grpc/wallet" }}
+{{ with secret "secret/data/${var.name_prefix}/grpc/wallet" }}
 MAGIC_WALLET_ACCESS_KEY="{{ .Data.data.access_key }}"
 MAGIC_WALLET_RECOVERY_KEY="{{ .Data.data.recovery_key }}"
 {{ end }}

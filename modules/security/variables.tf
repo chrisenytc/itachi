@@ -22,6 +22,12 @@
 # keeping cardholder-adjacent workloads off the general node pool. Consul
 # intentions are the other half and live in the control-plane stack.
 
+variable "name_prefix" {
+  type        = string
+  description = "Prefix for resource names. The root module passes name_prefix."
+  default     = "itachi"
+}
+
 variable "name" {
   type        = string
   description = "Short Region label, for example use1."

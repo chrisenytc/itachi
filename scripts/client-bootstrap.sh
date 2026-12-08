@@ -26,12 +26,12 @@ if [[ "$(id -u)" -ne 0 ]]; then
 fi
 
 # shellcheck disable=SC1091
-source /etc/enytc/bootstrap.env
+source /etc/itachi/bootstrap.env
 
-getent group enytc-tls >/dev/null || groupadd --system enytc-tls
+getent group itachi-tls >/dev/null || groupadd --system itachi-tls
 for account in consul nomad boundary; do
   if id "$account" >/dev/null 2>&1; then
-    usermod -aG enytc-tls "$account"
+    usermod -aG itachi-tls "$account"
   fi
 done
 
@@ -46,14 +46,14 @@ SECRET_JSON="$(aws secretsmanager get-secret-value \
   --query SecretString \
   --output text)"
 
-install -d -m 0750 -o root -g enytc-tls /opt/consul/tls /etc/consul.d /etc/nomad.d /etc/boundary.d
+install -d -m 0750 -o root -g itachi-tls /opt/consul/tls /etc/consul.d /etc/nomad.d /etc/boundary.d
 install -d -m 0700 -o consul -g consul /opt/consul
 install -d -m 0700 -o nomad -g nomad /opt/nomad/data
 
 jq -r '.ca_cert' <<<"$SECRET_JSON" >/opt/consul/tls/ca.pem
 GOSSIP="$(jq -r '.gossip' <<<"$SECRET_JSON")"
 unset SECRET_JSON
-chown root:enytc-tls /opt/consul/tls/ca.pem
+chown root:itachi-tls /opt/consul/tls/ca.pem
 chmod 0640 /opt/consul/tls/ca.pem
 
 cat >/etc/consul.d/consul.hcl <<EOF
@@ -217,8 +217,8 @@ done
 
 # If Consul wrote the leaf under its data dir, publish the paths Nomad uses.
 if [[ -f /opt/consul/data/auto-encrypt/leaf.pem ]]; then
-  install -m 0640 -o root -g enytc-tls /opt/consul/data/auto-encrypt/leaf.pem /opt/consul/tls/auto-encrypt.pem
-  install -m 0640 -o root -g enytc-tls /opt/consul/data/auto-encrypt/leaf.key /opt/consul/tls/auto-encrypt-key.pem
+  install -m 0640 -o root -g itachi-tls /opt/consul/data/auto-encrypt/leaf.pem /opt/consul/tls/auto-encrypt.pem
+  install -m 0640 -o root -g itachi-tls /opt/consul/data/auto-encrypt/leaf.key /opt/consul/tls/auto-encrypt-key.pem
 fi
 
 systemctl restart nomad || true

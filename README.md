@@ -10,7 +10,7 @@ Two Regions, `us-east-1` and `us-west-2`. Private compute. A public edge that is
 
 This is the shape to have in place before the account is large: separate failure domains, separate instance roles, customer-managed keys, and a workload identity per job. Growing it is a quota increase and a scaling action. Redesigning it later, under traffic, is how raft clusters and payment paths get compromised.
 
-The names in the code (`enytc`, `enytc.network`) are the reference tenant. Forking for another organization means a new account and a new state, not a find-and-replace on a live one. Bucket names, certificate SANs, and object-lock buckets do not rename in place.
+The defaults are the reference tenant: `name_prefix` `itachi`, private zone `itachi.network`, and Nomad issuer `https://nomad.itachi.internal`. Override them in tfvars. Nomad jobs take the same prefix, plus `image` and `public_hostname`, as `nomad job run -var`. Paths inside the AMI (`/etc/itachi`, the systemd units) and the state keys (`itachi/platform`, `itachi/control-plane`) stay fixed. Changing `name_prefix` or the zone on an existing state replaces buckets, secrets, roles, and the hosted zone. A prefix other than `itachi` needs a new AMI so the CloudWatch agent writes to the new log groups.
 
 Itachi does not certify SOC 2, HIPAA, or PCI DSS. [docs/AUDIT_REPORT.md](docs/AUDIT_REPORT.md) lists the technical controls and the gaps an audit still has to cover. Do not describe the stack as active-active. Aurora is a writer plus a reader. Vault is one raft cluster per Region, and Vault OSS does not replicate. Boundary controllers run only in `us-east-1`.
 
@@ -49,7 +49,7 @@ Operators
   -> Boundary NLB :9200 (controllers, us-east-1 only)
 
 Workers in both Regions
-  -> boundary-cluster.enytc.network:9201
+  -> boundary-cluster.itachi.network:9201
     -> internal NLB in us-east-1
       -> controllers, which are the only thing that dials Aurora
 ```
@@ -66,7 +66,7 @@ Applied inside the workload account, in both Regions where the control is region
 
 - Account-level S3 public access block, and EBS encryption by default. A bucket or volume created by hand later still starts closed.
 - IAM account password policy, as a backstop for a break-glass user. Humans belong in IAM Identity Center. An SCP that requires MFA on every API call is rejected here: it also rejects the CI role, which has no MFA device.
-- One multi-Region CloudTrail (`enytc-management`) with log-file validation, a customer-managed key, and a CloudWatch subscription.
+- One multi-Region CloudTrail (`itachi-management`) with log-file validation, a customer-managed key, and a CloudWatch subscription.
 - AWS Config in both Regions. Global resource types are recorded only in `us-east-1`. Recording them twice creates conflicting configuration items. Managed rules cover public S3, encryption, flow logs, open SSH, and the password policy. The rules are declared here. They are not a conformance pack fetched from someone else's bucket.
 - GuardDuty in both Regions, with S3 data events, EBS malware protection, RDS login events, and Lambda network logs. Findings go to SNS.
 - Security Hub, subscribed to Foundational Security Best Practices, CIS 3.0.0, and PCI DSS 4.0.1. A subscription is not a passing assessment. If apply returns an unknown standard, the ARN in `observability.tf` is the line to change.
@@ -106,7 +106,7 @@ Six Auto Scaling groups:
 
 Launch templates use `latest_version`. Volumes are gp3, encrypted with the regional customer-managed key. IMDSv2 is required and the hop limit is 1, so a container cannot reach instance metadata. Jobs that need AWS call Vault or use credentials written at boot. They do not assume the instance role from inside the task.
 
-User data is `templates/userdata.sh.tftpl`. It writes ARNs and flags to `/etc/enytc/bootstrap.env` and execs a script baked into the AMI. It does not contain passwords. Bootstrap behavior lives in `scripts/server-bootstrap.sh` and `scripts/client-bootstrap.sh`. A change to those scripts, to unit names, or to paths requires a new AMI, then a new AMI id. A change to which secret or which KMS key a node uses is user data, and the Auto Scaling group rolls it.
+User data is `templates/userdata.sh.tftpl`. It writes ARNs and flags to `/etc/itachi/bootstrap.env` and execs a script baked into the AMI. It does not contain passwords. Bootstrap behavior lives in `scripts/server-bootstrap.sh` and `scripts/client-bootstrap.sh`. A change to those scripts, to unit names, or to paths requires a new AMI, then a new AMI id. A change to which secret or which KMS key a node uses is user data, and the Auto Scaling group rolls it.
 
 Servers run Consul, Vault (integrated raft, sealed with that Region's KMS key), Nomad, and, in `us-east-1` only, Boundary. Clients run Consul and Nomad. App clients also run a Boundary ingress worker. Payment clients do not. Consul and Nomad ACLs are off until the cluster has three voters. Enabling them at boot, before a token exists, splits the cluster. `scripts/bootstrap-acls.sh` prints the later procedure and refuses to perform it.
 
@@ -128,9 +128,9 @@ Terraform creates three secret containers and their `us-west-2` replicas:
 
 | Secret | Who can read it | Contents |
 | --- | --- | --- |
-| `enytc/consul/server` | Server roles | Gossip keys, CA certificate, CA private key |
-| `enytc/consul/client` | Client roles | Gossip key and CA certificate. No private key. |
-| `enytc/registry` | Client roles | Image registry username and password |
+| `itachi/consul/server` | Server roles | Gossip keys, CA certificate, CA private key |
+| `itachi/consul/client` | Client roles | Gossip key and CA certificate. No private key. |
+| `itachi/registry` | Client roles | Image registry username and password |
 
 `scripts/seed-secrets.sh` writes the first Consul version from a workstation after apply. Re-running it rotates the CA. Plan a roll of the Auto Scaling groups afterwards. Registry credentials are a separate `put-secret-value`. Client nodes write them into containerd at boot. A token inside a Nomad job spec is readable by anyone who can read Nomad, and Nomad does not expand it inside the driver block anyway.
 
@@ -156,7 +156,7 @@ Controllers run only next to the writer. Pointing them at the reader accepts con
 - A regional WAF on that load balancer. Managed rule groups run in block mode (IP reputation, common rules, known bad inputs, SQLi, Linux) plus a rate limit. The log group must be named `aws-waf-logs-*`. Any other prefix is rejected.
 - A public Network Load Balancer for Boundary. API on 9200 and workers on 9202 in the east. The west NLB has workers only.
 
-The internal cluster load balancer (port 9201) is created only in `us-east-1`. Workers in both Regions dial `boundary-cluster.enytc.network`, which aliases that load balancer. Do not point it at the public NLB. The public path is for operators and is restricted to `operator_cidrs`.
+The internal cluster load balancer (port 9201) is created only in `us-east-1`. Workers in both Regions dial `boundary-cluster.<private_zone_name>`, which aliases that load balancer. Do not point it at the public NLB. The public path is for operators and is restricted to `operator_cidrs`.
 
 Access logs go to a bucket with SSE-S3. A customer-managed key on an ELB log bucket stops delivery. Plan-time checks refuse `0.0.0.0/0` and `::/0` on the edge and on Boundary unless `allow_unrestricted_ingress` is set. Leave it false. Empty CIDR lists leave the edge closed, which is the right first apply.
 
@@ -164,7 +164,7 @@ ACM certificates are regional and are inputs. The east ARN will not attach to th
 
 ### DNS
 
-`enytc.network` is a private hosted zone associated with both VPCs. It is not the public application zone, and the records are not a failover product. `boundary-cluster.enytc.network` is the worker address. `boundary.enytc.network` is used only when `boundary_api_hostname` is empty, and that name resolves inside the VPCs.
+`private_zone_name` (default `itachi.network`) is a private hosted zone associated with both VPCs. It is not the public application zone, and the records are not a failover product. `boundary-cluster.<zone>` is the worker address. `boundary.<zone>` is used only when `boundary_api_hostname` is empty, and that name resolves inside the VPCs.
 
 Set `boundary_api_hostname` to the public name operators and the OIDC redirect use. The name is a certificate SAN on the servers, so changing it rolls them, and the public DNS record and the OIDC callback have to move with it.
 
@@ -172,7 +172,7 @@ Set `boundary_api_hostname` to the public name operators and the OIDC redirect u
 
 Buckets: versioning, TLS required, public access blocked, ownership enforced, seven-year lifecycle. Audit and backup buckets use object lock in governance mode. Object lock cannot be turned on later. It replaces the bucket. Governance mode can be bypassed by an administrator, and CloudTrail records that. Compliance mode was rejected because it cannot be removed, including after a mistake. Seven years covers a six-year documentation retention period and PCI's one-year minimum.
 
-Replication does not copy delete markers. Emptying a bucket in one Region must not empty the copy. KMS replicas set `replica_kms_key_id` and the source selection criteria. Without those, AWS skips every encrypted object and the replica looks healthy while empty. The replication role matches `arn:aws:s3:::enytc-*`. Do not create unrelated buckets with that prefix in this account, including the Terraform state bucket.
+Replication does not copy delete markers. Emptying a bucket in one Region must not empty the copy. KMS replicas set `replica_kms_key_id` and the source selection criteria. Without those, AWS skips every encrypted object and the replica looks healthy while empty. The replication role matches `arn:aws:s3:::<name_prefix>-*` (default `itachi-`). Do not create unrelated buckets with that prefix in this account, including the Terraform state bucket.
 
 Two access-log buckets per Region point at each other. A bucket cannot usefully log to itself.
 
@@ -184,7 +184,7 @@ West raft snapshots are written to the us-east-1 bucket, because an SSE-KMS key 
 
 `control-plane/` is a second Terraform root and a second state key (`itachi/control-plane/terraform.tfstate`). It manages Vault policies, Consul intentions, and Boundary grants. It is applied after Vault is initialized and `boundary database init` has been run, from a machine that can reach those APIs (a Boundary tunnel, or a server). CI validates this directory and does not apply it.
 
-Each Nomad job gets one Vault policy and one JWT role whose bound claim is the real job id. A shared base policy is how every job ends up with every database role. The JWKS URL is Nomad on the same node as Vault, verified with the operator-supplied CA. `bound_issuer` is `https://nomad.enytc.internal`. Payment tokens live 15 minutes. The others live one hour.
+Each Nomad job gets one Vault policy and one JWT role whose bound claim is the real job id. A shared base policy is how every job ends up with every database role. The JWKS URL is Nomad on the same node as Vault, verified with the operator-supplied CA. `bound_issuer` is `nomad_issuer` (default `https://nomad.itachi.internal`). Pass the same value to `control-plane/`. Payment tokens live 15 minutes. The others live one hour.
 
 The database secrets engine is created only when `database_host` is set. A placeholder hostname would make Vault hand out credentials for a database that does not exist.
 
@@ -216,7 +216,7 @@ These exist before `terraform apply`, or the apply has nothing correct to attach
 | IAM Identity Center, an external IdP, MFA at the IdP, permission sets | Management account | Humans are not IAM users in the workload account. |
 | Region and audit-tamper SCPs on the workloads OU | Management account | The same intent is in `account.tf` for review. Attaching it from the workload account is the wrong direction. |
 | Service quota for Graviton On-Demand in both Regions | Workload account | New accounts cannot launch the default instance types. Apply before the increase is approved fails halfway. |
-| State bucket and its KMS key | Workload account, `us-east-1` | Terraform cannot create the bucket it stores its own state in. The name must not start with `enytc-`. No object lock. |
+| State bucket and its KMS key | Workload account, `us-east-1` | Terraform cannot create the bucket it stores its own state in. The name must not start with `itachi-`. No object lock. |
 | GitHub OIDC provider and the terraform role | Workload account | The workflow reads `vars.AWS_PLAN_ROLE_ARN`. Trust is limited to this repository's `main` branch. |
 | ACM certificates, DNS validation, status `ISSUED` | Both Regions | Certificates are inputs. The public zone is not this private zone. |
 | `edge_ingress_cidrs` and `operator_cidrs` | `terraform.tfvars` | Empty is closed. `0.0.0.0/0` is refused. |

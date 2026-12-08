@@ -67,7 +67,7 @@ resource "aws_vpc" "this" {
   enable_dns_support   = true
 
   tags = {
-    Name = "enytc-${var.name}"
+    Name = "${var.name_prefix}-${var.name}"
   }
 }
 
@@ -76,7 +76,7 @@ resource "aws_default_security_group" "this" {
 
   # No ingress and no egress. The AWS default allows all traffic from itself.
   tags = {
-    Name = "enytc-${var.name}-default-closed"
+    Name = "${var.name_prefix}-${var.name}-default-closed"
   }
 }
 
@@ -85,7 +85,7 @@ resource "aws_default_network_acl" "this" {
   subnet_ids             = []
 
   tags = {
-    Name = "enytc-${var.name}-default-closed"
+    Name = "${var.name_prefix}-${var.name}-default-closed"
   }
 }
 
@@ -93,7 +93,7 @@ resource "aws_default_route_table" "this" {
   default_route_table_id = aws_vpc.this.default_route_table_id
 
   tags = {
-    Name = "enytc-${var.name}-default-closed"
+    Name = "${var.name_prefix}-${var.name}-default-closed"
   }
 }
 
@@ -106,7 +106,7 @@ resource "aws_subnet" "public" {
   map_public_ip_on_launch = false
 
   tags = {
-    Name = "enytc-${var.name}-public-${each.key}"
+    Name = "${var.name_prefix}-${var.name}-public-${each.key}"
     Tier = "public"
   }
 }
@@ -119,7 +119,7 @@ resource "aws_subnet" "private" {
   availability_zone = each.key
 
   tags = {
-    Name = "enytc-${var.name}-private-${each.key}"
+    Name = "${var.name_prefix}-${var.name}-private-${each.key}"
     Tier = "private"
   }
 }
@@ -128,7 +128,7 @@ resource "aws_internet_gateway" "this" {
   vpc_id = aws_vpc.this.id
 
   tags = {
-    Name = "enytc-${var.name}-igw"
+    Name = "${var.name_prefix}-${var.name}-igw"
   }
 }
 
@@ -138,7 +138,7 @@ resource "aws_eip" "nat" {
   domain = "vpc"
 
   tags = {
-    Name = "enytc-${var.name}-nat-${each.key}"
+    Name = "${var.name_prefix}-${var.name}-nat-${each.key}"
   }
 
   depends_on = [aws_internet_gateway.this]
@@ -151,7 +151,7 @@ resource "aws_nat_gateway" "this" {
   subnet_id     = each.value.id
 
   tags = {
-    Name = "enytc-${var.name}-nat-${each.key}"
+    Name = "${var.name_prefix}-${var.name}-nat-${each.key}"
   }
 }
 
@@ -164,7 +164,7 @@ resource "aws_route_table" "public" {
   }
 
   tags = {
-    Name = "enytc-${var.name}-public"
+    Name = "${var.name_prefix}-${var.name}-public"
   }
 }
 
@@ -189,7 +189,7 @@ resource "aws_route_table" "private" {
   }
 
   tags = {
-    Name = "enytc-${var.name}-private-${each.key}"
+    Name = "${var.name_prefix}-${var.name}-private-${each.key}"
   }
 }
 
@@ -261,7 +261,7 @@ resource "aws_network_acl" "public" {
   }
 
   tags = {
-    Name = "enytc-${var.name}-public"
+    Name = "${var.name_prefix}-${var.name}-public"
   }
 }
 
@@ -336,17 +336,17 @@ resource "aws_network_acl" "private" {
   }
 
   tags = {
-    Name = "enytc-${var.name}-private"
+    Name = "${var.name_prefix}-${var.name}-private"
   }
 }
 
 resource "aws_security_group" "endpoints" {
-  name        = "enytc-${var.name}-endpoints"
+  name        = "${var.name_prefix}-${var.name}-endpoints"
   description = "HTTPS from this VPC to interface VPC endpoints"
   vpc_id      = aws_vpc.this.id
 
   tags = {
-    Name = "enytc-${var.name}-endpoints"
+    Name = "${var.name_prefix}-${var.name}-endpoints"
   }
 }
 
@@ -366,7 +366,7 @@ resource "aws_vpc_endpoint" "s3" {
   route_table_ids   = [for rt in aws_route_table.private : rt.id]
 
   tags = {
-    Name = "enytc-${var.name}-s3"
+    Name = "${var.name_prefix}-${var.name}-s3"
   }
 }
 
@@ -381,12 +381,12 @@ resource "aws_vpc_endpoint" "interface" {
   private_dns_enabled = true
 
   tags = {
-    Name = "enytc-${var.name}-${replace(each.key, ".", "-")}"
+    Name = "${var.name_prefix}-${var.name}-${replace(each.key, ".", "-")}"
   }
 }
 
 resource "aws_cloudwatch_log_group" "flow" {
-  name              = "/enytc/${var.name}/vpc-flow"
+  name              = "/${var.name_prefix}/${var.name}/vpc-flow"
   retention_in_days = 90
   kms_key_id        = var.flow_log_kms_key_arn
 }
@@ -410,7 +410,7 @@ data "aws_iam_policy_document" "flow_assume" {
 }
 
 resource "aws_iam_role" "flow" {
-  name               = "enytc-${var.name}-vpc-flow"
+  name               = "${var.name_prefix}-${var.name}-vpc-flow"
   assume_role_policy = data.aws_iam_policy_document.flow_assume.json
 }
 
@@ -459,13 +459,13 @@ resource "aws_flow_log" "s3" {
 }
 
 resource "aws_cloudwatch_log_group" "resolver" {
-  name              = "/enytc/${var.name}/resolver"
+  name              = "/${var.name_prefix}/${var.name}/resolver"
   retention_in_days = 90
   kms_key_id        = var.flow_log_kms_key_arn
 }
 
 resource "aws_cloudwatch_log_resource_policy" "resolver" {
-  policy_name = "enytc-${var.name}-resolver"
+  policy_name = "${var.name_prefix}-${var.name}-resolver"
 
   policy_document = jsonencode({
     Version = "2012-10-17"
@@ -492,7 +492,7 @@ resource "aws_cloudwatch_log_resource_policy" "resolver" {
 }
 
 resource "aws_route53_resolver_query_log_config" "this" {
-  name            = "enytc-${var.name}"
+  name            = "${var.name_prefix}-${var.name}"
   destination_arn = aws_cloudwatch_log_group.resolver.arn
 
   depends_on = [aws_cloudwatch_log_resource_policy.resolver]
