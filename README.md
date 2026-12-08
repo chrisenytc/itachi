@@ -1,6 +1,10 @@
 # Itachi
 
-Opinionated reference infrastructure for a production AWS platform on the HashiCorp stack.
+> Opinionated reference infrastructure for a production AWS platform on the HashiCorp stack.
+
+[![Itachi](https://github.com/enytc/itachi/actions/workflows/terraform.yml/badge.svg)](https://github.com/enytc/itachi/actions/workflows/terraform.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![Terraform](https://img.shields.io/badge/Terraform-1.17.3-844FBA?logo=terraform&logoColor=white)](versions.tf) [![AWS provider](https://img.shields.io/badge/AWS%20provider-6.75-FF9900?logo=amazonaws&logoColor=white)](https://registry.terraform.io/providers/hashicorp/aws/latest)
+
+## Introduction
 
 Two Regions, `us-east-1` and `us-west-2`. Private compute. A public edge that is only a load balancer and a web application firewall. A control plane of Consul, Vault, Nomad, and Boundary, three nodes per Region, one voter in each Availability Zone. Client pools scale. The control plane does not.
 
